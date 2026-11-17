@@ -107,12 +107,36 @@ export function LeitorQr() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
+  const servidor = resultado?.ok && resultado.vinculo === "SERVIDOR";
+
   return (
-    <div className="space-y-4">
-      <div className="relative overflow-hidden rounded-2xl bg-zinc-900">
+    <div className="space-y-3">
+      {servidor ? (
+        <div className="rounded-2xl border-2 border-amber-500 bg-amber-100 px-4 py-5 text-center shadow-sm">
+          <p className="text-sm font-bold uppercase tracking-widest text-amber-800">Pagamento</p>
+          <p className="mt-1 text-3xl font-bold leading-tight text-amber-950">O servidor deve pagar agora</p>
+          <p className="mt-2 text-base font-semibold text-amber-950">{resultado?.nome}</p>
+          <p className="text-sm text-amber-900">{resultado?.matricula}</p>
+          {resultado?.carnes ? (
+            <p className="mt-3 text-2xl font-bold text-amber-950">
+              {resultado.carnes === 2 ? "Duas carnes" : "Uma carne"}
+            </p>
+          ) : null}
+        </div>
+      ) : null}
+      {resultado?.ok && !servidor ? (
+        <div className="rounded-2xl border border-emerald-300 bg-emerald-50 px-4 py-4 text-center">
+          <p className="text-xl font-bold text-emerald-900">Almoço já pago</p>
+          <p className="mt-1 text-sm font-medium text-emerald-950">
+            {resultado.nome} ({resultado.matricula})
+          </p>
+        </div>
+      ) : null}
+
+      <div className={`relative overflow-hidden rounded-2xl bg-zinc-900 ${resultado?.ok ? "hidden" : ""}`}>
         <video
           ref={videoRef}
-          className={`w-full bg-black object-cover ${cameraAtiva ? "aspect-[3/4]" : "hidden"}`}
+          className={`h-52 w-full bg-black object-cover ${cameraAtiva ? "" : "hidden"}`}
           playsInline
           muted
           autoPlay
@@ -122,7 +146,7 @@ export function LeitorQr() {
             Aponte para o QR. A leitura é automática.
           </p>
         ) : (
-          <div className="flex aspect-[3/4] items-center justify-center px-6 text-center text-sm text-white/80">
+          <div className="flex h-40 items-center justify-center px-6 text-center text-sm text-white/80">
             {aviso
               ? "Câmera ao vivo indisponível aqui. Tire uma foto só do QR ou abra o endereço em HTTPS."
               : "Abrindo a câmera para leitura automática…"}
@@ -143,41 +167,37 @@ export function LeitorQr() {
         }}
       />
 
-      <div className="flex flex-col gap-2 sm:flex-row">
-        {!cameraAtiva ? (
-          <Botao type="button" className="w-full" onClick={() => void iniciarCamera()}>
-            Ligar câmera
-          </Botao>
-        ) : (
-          <Botao type="button" variant="secondary" className="w-full" onClick={pararCamera}>
-            Parar câmera
-          </Botao>
-        )}
-        <Botao type="button" variant="secondary" className="w-full" onClick={() => arquivoRef.current?.click()}>
-          Tirar foto do QR
+      {resultado?.ok ? (
+        <Botao
+          type="button"
+          className="w-full"
+          onClick={() => {
+            setResultado(null);
+            void iniciarCamera();
+          }}
+        >
+          Ler outro QR
         </Botao>
-      </div>
+      ) : (
+        <div className="flex flex-col gap-2 sm:flex-row">
+          {!cameraAtiva ? (
+            <Botao type="button" className="w-full" onClick={() => void iniciarCamera()}>
+              Ligar câmera
+            </Botao>
+          ) : (
+            <Botao type="button" variant="secondary" className="w-full" onClick={pararCamera}>
+              Parar câmera
+            </Botao>
+          )}
+          <Botao type="button" variant="secondary" className="w-full" onClick={() => arquivoRef.current?.click()}>
+            Tirar foto do QR
+          </Botao>
+        </div>
+      )}
 
       {pending ? <p className="text-sm text-zinc-600">Validando QR...</p> : null}
-      {aviso ? <Aviso>{aviso}</Aviso> : null}
+      {aviso && !resultado?.ok ? <Aviso>{aviso}</Aviso> : null}
       {resultado?.erro ? <Aviso>{resultado.erro}</Aviso> : null}
-      {resultado?.ok ? (
-        <>
-          <Aviso tipo="ok">
-            {resultado.mensagem} {resultado.nome} ({resultado.matricula})
-          </Aviso>
-          <Botao
-            type="button"
-            className="w-full"
-            onClick={() => {
-              setResultado(null);
-              void iniciarCamera();
-            }}
-          >
-            Ler outro QR
-          </Botao>
-        </>
-      ) : null}
     </div>
   );
 }

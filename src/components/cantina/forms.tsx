@@ -1,8 +1,9 @@
 "use client";
 
-import { useActionState, useTransition } from "react";
+import { useActionState, useState, useTransition } from "react";
 import {
   confirmarPorMatriculaAction,
+  incluirPessoaNovaAction,
   inclusaoManualAction,
   type EstadoCantina,
 } from "@/actions/cantina";
@@ -30,29 +31,94 @@ export function BotaoConfirmar({ matricula }: { matricula: string }) {
   );
 }
 
-export function FormInclusaoManual({ matriculaInicial = "" }: { matriculaInicial?: string }) {
+const MOTIVOS = ["Esqueceu de reservar", "QR não leu", "Autorizado pela cantina", "Outro"] as const;
+
+function Motivos({ motivo, onChange }: { motivo: string; onChange: (valor: string) => void }) {
+  return (
+    <>
+      <fieldset className="space-y-2">
+        <legend className="text-sm font-medium text-zinc-700">Motivo</legend>
+        {MOTIVOS.map((opcao) => (
+          <label key={opcao} className="flex items-center gap-2 text-sm text-zinc-800">
+            <input
+              type="radio"
+              name="motivoOpcao"
+              value={opcao}
+              checked={motivo === opcao}
+              onChange={() => onChange(opcao)}
+              required
+            />
+            {opcao}
+          </label>
+        ))}
+      </fieldset>
+      {motivo === "Outro" ? (
+        <Campo label="Outro motivo" name="motivoOutro" required placeholder="Escreva o motivo" />
+      ) : null}
+    </>
+  );
+}
+
+export function FormPessoaNova({ nomeInicial = "" }: { nomeInicial?: string }) {
+  const [estado, action, pending] = useActionState(incluirPessoaNovaAction, null as EstadoCantina);
+  const [motivo, setMotivo] = useState<string>(MOTIVOS[0]);
+  const [vinculo, setVinculo] = useState<"ALUNO" | "SERVIDOR">("ALUNO");
+
+  return (
+    <form action={action} className="space-y-4">
+      {estado?.erro ? <Aviso>{estado.erro}</Aviso> : null}
+      {estado?.ok ? (
+        <Aviso tipo={estado.vinculo === "SERVIDOR" ? "alerta" : "ok"}>{estado.mensagem}</Aviso>
+      ) : null}
+      <Campo label="Nome" name="nome" required defaultValue={nomeInicial} />
+      <fieldset className="space-y-2">
+        <legend className="text-sm font-medium text-zinc-700">Quem é</legend>
+        <label className="flex items-center gap-2 text-sm">
+          <input
+            type="radio"
+            name="vinculo"
+            value="ALUNO"
+            checked={vinculo === "ALUNO"}
+            onChange={() => setVinculo("ALUNO")}
+          />
+          Aluno, almoço já pago
+        </label>
+        <label className="flex items-center gap-2 text-sm">
+          <input
+            type="radio"
+            name="vinculo"
+            value="SERVIDOR"
+            checked={vinculo === "SERVIDOR"}
+            onChange={() => setVinculo("SERVIDOR")}
+          />
+          Servidor, paga agora
+        </label>
+      </fieldset>
+      <Motivos motivo={motivo} onChange={setMotivo} />
+      <Botao type="submit" disabled={pending}>
+        {pending ? "Incluindo..." : "Incluir e confirmar agora"}
+      </Botao>
+    </form>
+  );
+}
+
+export function FormInclusaoManual({ matriculaInicial }: { matriculaInicial: string }) {
   const [estado, action, pending] = useActionState(
     inclusaoManualAction,
     null as EstadoCantina,
   );
+  const [motivo, setMotivo] = useState<string>(MOTIVOS[0]);
+
   return (
     <form action={action} className="space-y-4">
       {estado?.erro ? <Aviso>{estado.erro}</Aviso> : null}
-      {estado?.ok ? <Aviso tipo="ok">{estado.mensagem}</Aviso> : null}
-      <Campo
-        label="Matrícula"
-        name="matricula"
-        defaultValue={matriculaInicial}
-        required
-      />
-      <Campo
-        label="Motivo"
-        name="motivo"
-        required
-        placeholder="Esqueceu de reservar, QR não leu, autorizado..."
-      />
+      {estado?.ok ? (
+        <Aviso tipo={estado.vinculo === "SERVIDOR" ? "alerta" : "ok"}>{estado.mensagem}</Aviso>
+      ) : null}
+      <input type="hidden" name="matricula" value={matriculaInicial} />
+      <Motivos motivo={motivo} onChange={setMotivo} />
       <Botao type="submit" disabled={pending}>
-        {pending ? "Incluindo..." : "Incluir e confirmar"}
+        {pending ? "Incluindo..." : "Incluir e confirmar agora"}
       </Botao>
     </form>
   );

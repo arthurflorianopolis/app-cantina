@@ -1,6 +1,6 @@
 "use client";
 
-import { useActionState } from "react";
+import { useActionState, useEffect, useState, type FormEvent } from "react";
 import {
   criarMatriculaAction,
   criarOperadorAction,
@@ -37,20 +37,22 @@ export function FormImportarCsv() {
   );
   return (
     <form action={action} className="space-y-4">
-      <h2 className="font-semibold">Importar lista (CSV)</h2>
+      <h2 className="font-semibold">Importar lista</h2>
       {estado?.erro ? <Aviso>{estado.erro}</Aviso> : null}
       {estado?.ok ? <Aviso tipo="ok">{estado.mensagem}</Aviso> : null}
       <label className="block space-y-1.5">
-        <span className="text-sm font-medium text-zinc-700">Arquivo CSV</span>
+        <span className="text-sm font-medium text-zinc-700">Planilha ODS ou CSV</span>
         <input
           type="file"
           name="arquivo"
-          accept=".csv,text/csv"
+          accept=".ods,.csv,text/csv,application/vnd.oasis.opendocument.spreadsheet"
           required
           className="block w-full text-sm"
         />
       </label>
-      <p className="text-xs text-zinc-500">Colunas: matricula, email, nome</p>
+      <p className="text-xs text-zinc-500">
+        A primeira linha precisa ter matricula, email e nome. Planilha do LibreOffice (.ods) ou CSV.
+      </p>
       <Botao type="submit" disabled={pending}>
         {pending ? "Importando..." : "Importar lista"}
       </Botao>
@@ -63,18 +65,48 @@ export function FormCardapio({
   descricaoInicial,
   somenteAmanha = false,
   rotuloData,
+  reservasDoDia = 0,
 }: {
   dataInicial?: string;
   descricaoInicial?: string;
   somenteAmanha?: boolean;
   rotuloData?: string;
+  reservasDoDia?: number;
 }) {
   const [estado, action, pending] = useActionState(
     salvarCardapioAction,
     null as EstadoAdmin,
   );
+  const [pedirConfirmacao, setPedirConfirmacao] = useState(false);
+  const retirou = Boolean(estado?.ok && estado.mensagem?.includes("Sem cardápio"));
+  const temCardapio = Boolean(descricaoInicial) && !retirou;
+
+  useEffect(() => {
+    if (estado?.ok) setPedirConfirmacao(false);
+  }, [estado]);
+
+  function aoEnviar(evento: FormEvent<HTMLFormElement>) {
+    if (pedirConfirmacao) return;
+    const submitter = (evento.nativeEvent as SubmitEvent).submitter;
+    const clicouRetirar =
+      submitter instanceof HTMLButtonElement && submitter.name === "retirar";
+    const descricao = String(new FormData(evento.currentTarget).get("descricao") ?? "").trim();
+    const vaiApagar =
+      temCardapio && (clicouRetirar || (somenteAmanha && descricao.length === 0));
+    if (!vaiApagar) return;
+    evento.preventDefault();
+    setPedirConfirmacao(true);
+  }
+
+  const textoReservas =
+    reservasDoDia === 0
+      ? "Ainda não há reservas nesse dia."
+      : reservasDoDia === 1
+        ? "A reserva já feita para esse dia será apagada."
+        : `As ${reservasDoDia} reservas já feitas para esse dia serão apagadas.`;
+
   return (
-    <form action={action} className="space-y-4">
+    <form action={action} className="space-y-4" onSubmit={aoEnviar}>
       {estado?.erro ? <Aviso>{estado.erro}</Aviso> : null}
       {estado?.ok ? <Aviso tipo="ok">{estado.mensagem}</Aviso> : null}
       {somenteAmanha ? (
@@ -85,31 +117,56 @@ export function FormCardapio({
             {rotuloData ? ` — ${rotuloData}` : ""}
           </p>
           <p className="text-xs text-zinc-500">
-            Não é obrigatório. Deixe vazio e salve, ou use “Deixar sem refeição amanhã”.
+            Se não houver refeição, use “Deixar sem refeição amanhã”.
           </p>
         </>
       ) : (
         <Campo label="Dia da refeição" name="data" type="date" defaultValue={dataInicial} required />
       )}
       <AreaTexto
+        key={retirou ? "sem-cardapio" : (descricaoInicial ?? "")}
         label="O que será servido"
         name="descricao"
-        defaultValue={descricaoInicial}
+        defaultValue={retirou ? "" : descricaoInicial}
         required={!somenteAmanha}
-        placeholder={somenteAmanha ? "Deixe vazio se não houver refeição" : undefined}
+        placeholder={somenteAmanha ? "Descreva o prato de amanhã" : undefined}
       />
-      <Botao type="submit" disabled={pending}>
-        {pending
-          ? "Salvando..."
-          : somenteAmanha
-            ? "Publicar cardápio de amanhã"
-            : "Salvar cardápio"}
-      </Botao>
-      {somenteAmanha && descricaoInicial ? (
-        <Botao type="submit" name="retirar" value="1" variant="secondary" disabled={pending}>
-          Deixar sem refeição amanhã
-        </Botao>
-      ) : null}
+      {pedirConfirmacao ? (
+        <div className="space-y-3 rounded-xl border border-amber-300 bg-amber-50 p-4">
+          <p className="text-sm font-medium text-amber-950">Deixar amanhã sem refeição?</p>
+          <p className="text-sm text-amber-950">
+            O cardápio desse dia sai do ar. {textoReservas}
+          </p>
+          <div className="flex flex-wrap gap-2">
+            <Botao type="submit" name="retirar" value="1" variant="danger" disabled={pending}>
+              {pending ? "Apagando..." : "Confirmar e apagar"}
+            </Botao>
+            <Botao
+              type="button"
+              variant="secondary"
+              disabled={pending}
+              onClick={() => setPedirConfirmacao(false)}
+            >
+              Cancelar
+            </Botao>
+          </div>
+        </div>
+      ) : (
+        <>
+          <Botao type="submit" disabled={pending}>
+            {pending
+              ? "Salvando..."
+              : somenteAmanha
+                ? "Publicar cardápio de amanhã"
+                : "Salvar cardápio"}
+          </Botao>
+          {somenteAmanha && temCardapio ? (
+            <Botao type="submit" name="retirar" value="1" variant="secondary" disabled={pending}>
+              Deixar sem refeição amanhã
+            </Botao>
+          ) : null}
+        </>
+      )}
     </form>
   );
 }

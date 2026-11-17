@@ -13,7 +13,7 @@ export default async function MatriculasPage() {
   return (
     <PageShell
       titulo="Matrículas"
-      descricao="Cadastre ou importe a lista. Quem entra usa a conta Google. A matrícula libera a reserva quando o e-mail é o mesmo."
+      descricao="O e-mail define o vínculo. @aluno.ifsc.edu.br já pagou o almoço. @ifsc.edu.br paga na hora."
     >
       <div className="grid gap-6 md:grid-cols-[minmax(0,360px)_1fr]">
         <div className="space-y-6">
@@ -32,6 +32,7 @@ export default async function MatriculasPage() {
                 <tr className="border-b text-zinc-500">
                   <th className="py-2 pr-3">Matrícula</th>
                   <th className="py-2 pr-3">Nome</th>
+                  <th className="py-2 pr-3">Vínculo</th>
                   <th className="py-2">E-mail</th>
                 </tr>
               </thead>
@@ -40,6 +41,9 @@ export default async function MatriculasPage() {
                   <tr key={item.id} className="border-b border-zinc-100">
                     <td className="py-2 pr-3 font-mono">{item.matricula}</td>
                     <td className="py-2 pr-3">{item.nome}</td>
+                    <td className="py-2 pr-3">
+                      {item.vinculo === "SERVIDOR" ? "Servidor" : "Aluno"}
+                    </td>
                     <td className="py-2 text-zinc-600">{item.email}</td>
                   </tr>
                 ))}

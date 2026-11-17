@@ -76,4 +76,11 @@ Contas locais abaixo servem para testar administração e cantina sem o Google. 
 |---------|-------------------------------------|------------|
 | Admin   | admin@ifsc.edu.br                   | admin123   |
 | Cantina | cantina@ifsc.edu.br                 | cantina123 |
-| Cantina | cantina2@ifsc.edu.br                | cantina123 |
+| Cantina | cantina2@ifsc.edu.br                | cantina123
+
+
+
+
+
+
+

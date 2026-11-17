@@ -13,6 +13,11 @@ enum Papel {
   ADMIN
 }
 
+enum Vinculo {
+  ALUNO
+  SERVIDOR
+}
+
 enum StatusReserva {
   RESERVADA
   CONSUMIDA
@@ -29,6 +34,7 @@ model Matricula {
   matricula String     @unique
   email     String
   nome      String
+  vinculo   Vinculo    @default(ALUNO)
   ativa     Boolean    @default(true)
   createdAt DateTime   @default(now())
   updatedAt DateTime   @updatedAt
@@ -44,11 +50,14 @@ model Usuario {
   senhaHash           String
   nome                String
   papel               Papel
+  vinculo             Vinculo    @default(ALUNO)
   precisaTrocarSenha  Boolean    @default(false)
   matriculaId         String?     @unique
   matricula           Matricula? @relation(fields: [matriculaId], references: [id])
   createdAt           DateTime    @default(now())
   confirmacoes        Reserva[]   @relation("ConfirmadoPor")
+  acessos             Acesso[]
+  presenca            Presenca?
 }
 
 model Cardapio {
@@ -68,6 +77,7 @@ model Reserva {
   cardapio        Cardapio        @relation(fields: [cardapioId], references: [id])
   qrToken         String          @unique
   status          StatusReserva
+  carnes          Int?
   origem          OrigemReserva  @default(APP)
   motivoManual    String?
   confirmadoPorId String?
@@ -79,4 +89,24 @@ model Reserva {
   @@unique([matriculaId, cardapioId])
   @@index([qrToken])
   @@index([status])
+}
+
+model Acesso {
+  id        String   @id @default(cuid())
+  usuarioId String
+  usuario   Usuario  @relation(fields: [usuarioId], references: [id], onDelete: Cascade)
+  papel     Papel
+  em        DateTime @default(now())
+
+  @@index([em])
+  @@index([usuarioId, em])
+}
+
+model Presenca {
+  usuarioId String   @id
+  usuario   Usuario  @relation(fields: [usuarioId], references: [id], onDelete: Cascade)
+  papel     Papel
+  vistoEm   DateTime
+
+  @@index([vistoEm])
 }

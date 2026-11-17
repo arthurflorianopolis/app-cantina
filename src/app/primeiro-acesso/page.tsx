@@ -1,7 +1,11 @@
+import { redirect } from "next/navigation";
 import { Card } from "@/components/ui";
 import { FormPrimeiroAcesso } from "@/components/auth/forms";
+import { modoTeste } from "@/lib/regras";
 
 export default function PrimeiroAcessoPage() {
+  if (!modoTeste()) redirect("/login");
+
   return (
     <main className="flex min-h-full items-center justify-center px-4 py-10">
       <div className="w-full max-w-md space-y-6">

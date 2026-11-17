@@ -3,8 +3,16 @@ import { timingSafeEqual } from "node:crypto";
 import { createRemoteJWKSet, jwtVerify, SignJWT } from "jose";
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
-import { COOKIE_SESSAO, destinoAposLogin, opcoesCookieSessao, tokenDaSessao } from "@/lib/auth";
-import { emailInstitucional } from "@/lib/regras";
+import {
+  COOKIE_SESSAO,
+  cookieSeguro,
+  destinoAposLogin,
+  opcoesCookieSessao,
+  tokenDaSessao,
+} from "@/lib/auth";
+import { emailInstitucional, vinculoDoEmail } from "@/lib/regras";
+import { garantirMatriculaServidor } from "@/lib/servidor";
+import { registrarEntrada } from "@/lib/uso-app";
 
 const COOKIE_OAUTH = "cantina_oauth_google";
 const DOMINIOS = new Set(["ifsc.edu.br", "aluno.ifsc.edu.br"]);
@@ -47,7 +55,7 @@ function opcoesCookieOAuth() {
     httpOnly: true as const,
     sameSite: "lax" as const,
     path: "/",
-    secure: process.env.COOKIE_SECURE === "true",
+    secure: cookieSeguro(),
     maxAge: 60 * 10,
   };
 }
@@ -167,9 +175,20 @@ export async function concluirLoginGoogle(req: NextRequest) {
     return redirecionarLogin(req, "google-falhou");
   }
 
-  const registro = await prisma.matricula.findFirst({
+  const vinculo = vinculoDoEmail(email);
+  const usuarioExistente = await prisma.usuario.findUnique({ where: { email } });
+  const podeRefeicao = !usuarioExistente || usuarioExistente.papel === "ALUNO";
+  let registro = await prisma.matricula.findFirst({
     where: { email, ativa: true },
   });
+  if (!registro && vinculo === "SERVIDOR" && podeRefeicao) {
+    registro = await garantirMatriculaServidor(email, nome);
+  } else if (registro && registro.vinculo !== vinculo) {
+    registro = await prisma.matricula.update({
+      where: { id: registro.id },
+      data: { vinculo },
+    });
+  }
 
   let usuario = await prisma.usuario.findUnique({ where: { email } });
   if (!usuario && registro) {
@@ -183,21 +202,29 @@ export async function concluirLoginGoogle(req: NextRequest) {
         senhaHash: await bcrypt.hash(crypto.randomUUID(), 10),
         nome: registro?.nome || nome,
         papel: "ALUNO",
+        vinculo,
         matriculaId: registro?.id,
         precisaTrocarSenha: false,
       },
     });
-  } else if (usuario.precisaTrocarSenha || (usuario.papel === "ALUNO" && !usuario.matriculaId && registro)) {
+  } else if (usuario.papel === "ALUNO") {
+    const ligarMatricula = usuario.precisaTrocarSenha || (!usuario.matriculaId && Boolean(registro));
     usuario = await prisma.usuario.update({
       where: { id: usuario.id },
       data: {
-        precisaTrocarSenha: false,
-        matriculaId: usuario.matriculaId ?? registro?.id,
-        nome: usuario.papel === "ALUNO" ? registro?.nome || nome || usuario.nome : usuario.nome,
+        vinculo,
+        ...(ligarMatricula
+          ? {
+              precisaTrocarSenha: false,
+              matriculaId: usuario.matriculaId ?? registro?.id,
+              nome: registro?.nome || nome || usuario.nome,
+            }
+          : {}),
       },
     });
   }
 
+  await registrarEntrada(usuario.id, usuario.papel);
   const sessao = {
     sub: usuario.id,
     papel: usuario.papel,

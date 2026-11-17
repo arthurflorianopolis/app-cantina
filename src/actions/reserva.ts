@@ -5,17 +5,40 @@ import { redirect } from "next/navigation";
 import { prisma } from "@/lib/prisma";
 import { exigirSessao } from "@/lib/auth";
 import { amanhaISO, novoQrToken, podeReservar } from "@/lib/regras";
+import { garantirMatriculaServidor } from "@/lib/servidor";
 
 export type EstadoReserva = { erro: string } | { ok: true } | null;
 
-export async function reservarHojeAction(dataRefeicao?: string): Promise<EstadoReserva> {
+function carnesDoServidor(formData: FormData): number | { erro: string } {
+  const valor = Number(formData.get("carnes"));
+  if (valor !== 1 && valor !== 2) {
+    return { erro: "Escolha se quer uma ou duas carnes." };
+  }
+  return valor;
+}
+
+export async function reservarHojeAction(
+  dataRefeicao: string | undefined,
+  formData: FormData,
+): Promise<EstadoReserva> {
   const sessao = await exigirSessao("ALUNO");
-  const usuario = await prisma.usuario.findUnique({
+  let usuario = await prisma.usuario.findUnique({
     where: { id: sessao.sub },
     include: { matricula: true },
   });
-  if (!usuario?.matricula) {
-    return { erro: "Sua conta não está ligada a uma matrícula." };
+  if (!usuario) {
+    return { erro: "Sua conta não está na lista de matrículas ativas." };
+  }
+  if (!usuario.matricula && usuario.vinculo === "SERVIDOR") {
+    const registro = await garantirMatriculaServidor(usuario.email, usuario.nome);
+    usuario = await prisma.usuario.update({
+      where: { id: usuario.id },
+      data: { matriculaId: registro.id },
+      include: { matricula: true },
+    });
+  }
+  if (!usuario.matricula) {
+    return { erro: "Sua conta não está na lista de matrículas ativas." };
   }
 
   const data = amanhaISO();
@@ -44,12 +67,17 @@ export async function reservarHojeAction(dataRefeicao?: string): Promise<EstadoR
     return { erro: "Você já tem reserva para este dia." };
   }
 
+  const servidor = usuario.matricula.vinculo === "SERVIDOR";
+  const carnes = servidor ? carnesDoServidor(formData) : null;
+  if (carnes && typeof carnes === "object") return carnes;
+
   if (existente) {
     await prisma.reserva.update({
       where: { id: existente.id },
       data: {
         status: "RESERVADA",
         origem: "APP",
+        carnes,
         qrToken: novoQrToken(),
         motivoManual: null,
         confirmadoEm: null,
@@ -63,6 +91,7 @@ export async function reservarHojeAction(dataRefeicao?: string): Promise<EstadoR
         cardapioId: cardapio.id,
         qrToken: novoQrToken(),
         status: "RESERVADA",
+        carnes,
         origem: "APP",
       },
     });

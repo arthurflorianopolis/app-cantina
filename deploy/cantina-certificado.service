@@ -1,0 +1,6 @@
+[Unit]
+Description=Renova o certificado HTTPS da cantina
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/sbin/cantina-renovar-certificado

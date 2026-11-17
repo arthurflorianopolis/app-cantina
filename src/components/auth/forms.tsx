@@ -1,12 +1,13 @@
 "use client";
 
-import { useActionState } from "react";
+import { useActionState, useState } from "react";
 import Link from "next/link";
 import {
   alterarSenhaAction,
   esqueciSenhaAction,
   loginAction,
   primeiroAcessoAction,
+  trocarSenhaLogadoAction,
   type EstadoForm,
 } from "@/actions/auth";
 import { Aviso, Botao, Campo } from "@/components/ui";
@@ -24,38 +25,58 @@ function IconeGoogle() {
 
 export function FormLogin({ aviso }: { aviso?: string }) {
   const [estado, action, pending] = useActionState(loginAction, null as EstadoForm);
+  const [equipe, setEquipe] = useState(false);
   return (
     <div className="space-y-4">
       {aviso ? <Aviso>{aviso}</Aviso> : null}
       <a
         href="/api/auth/google"
-        className="inline-flex w-full items-center justify-center gap-2 rounded-xl border border-zinc-300 bg-white px-4 py-2.5 text-sm font-semibold text-zinc-800 transition hover:bg-zinc-50"
+        className="inline-flex w-full items-center justify-center gap-2 rounded-xl bg-ifsc px-4 py-2.5 text-sm font-semibold text-white transition hover:bg-ifsc-dark"
       >
-        <IconeGoogle />
+        <span className="inline-flex rounded-full bg-white p-1">
+          <IconeGoogle />
+        </span>
         Entrar com Google
       </a>
-        <p className="text-center text-xs text-zinc-500">
-          Conta @ifsc.edu.br ou @aluno.ifsc.edu.br. O e-mail e a senha são informados na página do Google.
+      <p className="text-center text-xs text-zinc-500">
+        Aluno (@aluno.ifsc.edu.br): almoço já pago. Servidor (@ifsc.edu.br): pagamento na hora.
+      </p>
+      {equipe ? (
+        <form action={action} className="space-y-4 border-t border-zinc-200 pt-4">
+          <p className="text-sm text-zinc-600">
+            Conta da cantina ou da administração. Alunos e servidores usam o Google.
+          </p>
+          {estado?.erro ? <Aviso>{estado.erro}</Aviso> : null}
+          <Campo label="E-mail institucional" name="email" type="email" required autoComplete="username" />
+          <Campo label="Senha" name="senha" type="password" required autoComplete="current-password" />
+          <Botao type="submit" variant="secondary" className="w-full" disabled={pending}>
+            {pending ? "Entrando..." : "Entrar com senha"}
+          </Botao>
+          <p className="text-center text-sm text-zinc-600">
+            <Link href="/esqueci-senha" className="font-semibold text-ifsc">
+              Esqueceu a senha?
+            </Link>
+            {" · "}
+            <button
+              type="button"
+              className="font-semibold text-ifsc"
+              onClick={() => setEquipe(false)}
+            >
+              Voltar
+            </button>
+          </p>
+        </form>
+      ) : (
+        <p className="text-center text-sm text-zinc-500">
+          <button
+            type="button"
+            className="cursor-pointer border-0 bg-transparent p-0 font-semibold text-ifsc hover:underline"
+            onClick={() => setEquipe(true)}
+          >
+            Cantina ou administração
+          </button>
         </p>
-      <div className="flex items-center gap-3 text-xs uppercase tracking-wide text-zinc-400">
-        <span className="h-px flex-1 bg-zinc-200" />
-        ou com senha
-        <span className="h-px flex-1 bg-zinc-200" />
-      </div>
-      <form action={action} className="space-y-4">
-        {estado?.erro ? <Aviso>{estado.erro}</Aviso> : null}
-        <Campo label="E-mail institucional" name="email" type="email" required autoComplete="username" />
-        <Campo label="Senha" name="senha" type="password" required autoComplete="current-password" />
-        <Botao type="submit" className="w-full" disabled={pending}>
-          {pending ? "Entrando..." : "Entrar"}
-        </Botao>
-        <p className="text-center text-sm text-zinc-600">
-          Conta local de administração ou cantina?{" "}
-          <Link href="/esqueci-senha" className="font-semibold text-ifsc">
-            Esqueceu a senha?
-          </Link>
-        </p>
-      </form>
+      )}
     </div>
   );
 }
@@ -90,6 +111,45 @@ export function FormAlterarSenha() {
   return (
     <form action={action} className="space-y-4">
       {estado?.erro ? <Aviso>{estado.erro}</Aviso> : null}
+      <Campo
+        label="Nova senha"
+        name="senha"
+        type="password"
+        required
+        minLength={6}
+        autoComplete="new-password"
+      />
+      <Campo
+        label="Confirmar senha"
+        name="confirmar"
+        type="password"
+        required
+        minLength={6}
+        autoComplete="new-password"
+      />
+      <Botao type="submit" className="w-full" disabled={pending}>
+        {pending ? "Salvando..." : "Salvar senha"}
+      </Botao>
+    </form>
+  );
+}
+
+export function FormTrocarSenha() {
+  const [estado, action, pending] = useActionState(
+    trocarSenhaLogadoAction,
+    null as EstadoForm,
+  );
+  return (
+    <form action={action} className="space-y-4">
+      {estado?.erro ? <Aviso>{estado.erro}</Aviso> : null}
+      {estado?.ok ? <Aviso tipo="ok">{estado.mensagem}</Aviso> : null}
+      <Campo
+        label="Senha atual"
+        name="atual"
+        type="password"
+        required
+        autoComplete="current-password"
+      />
       <Campo
         label="Nova senha"
         name="senha"

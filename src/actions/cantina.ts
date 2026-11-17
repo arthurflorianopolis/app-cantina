@@ -3,7 +3,7 @@
 import { revalidatePath } from "next/cache";
 import { prisma } from "@/lib/prisma";
 import { exigirSessao } from "@/lib/auth";
-import { formatarData, hojeISO, novoQrToken } from "@/lib/regras";
+import { formatarData, hojeISO, novoQrToken, textoCarnes, textoPagamento } from "@/lib/regras";
 
 export type EstadoCantina = {
   erro?: string;
@@ -11,7 +11,27 @@ export type EstadoCantina = {
   mensagem?: string;
   nome?: string;
   matricula?: string;
+  vinculo?: "ALUNO" | "SERVIDOR";
+  carnes?: number | null;
 } | null;
+
+function respostaConsumo(
+  nome: string,
+  matricula: string,
+  vinculo: "ALUNO" | "SERVIDOR",
+  carnes?: number | null,
+): EstadoCantina {
+  const carne =
+    vinculo === "SERVIDOR" && carnes ? ` ${textoCarnes(carnes)}.` : "";
+  return {
+    ok: true,
+    vinculo,
+    nome,
+    matricula,
+    carnes: vinculo === "SERVIDOR" ? carnes : null,
+    mensagem: `Consumo confirmado.${carne} ${textoPagamento(vinculo)}`,
+  };
+}
 
 async function cardapioDeHoje() {
   return prisma.cardapio.findUnique({ where: { data: hojeISO() } });
@@ -52,12 +72,12 @@ export async function confirmarPorQrAction(token: string): Promise<EstadoCantina
   });
 
   revalidatePath("/cantina");
-  return {
-    ok: true,
-    mensagem: "Consumo confirmado.",
-    nome: reserva.matricula.nome,
-    matricula: reserva.matricula.matricula,
-  };
+  return respostaConsumo(
+    reserva.matricula.nome,
+    reserva.matricula.matricula,
+    reserva.matricula.vinculo,
+    reserva.carnes,
+  );
 }
 
 export async function confirmarPorMatriculaAction(
@@ -98,11 +118,68 @@ export async function confirmarPorMatriculaAction(
   });
 
   revalidatePath("/cantina");
+  return respostaConsumo(registro.nome, registro.matricula, registro.vinculo, reserva.carnes);
+}
+
+function motivoDoFormulario(formData: FormData) {
+  const motivoOpcao = String(formData.get("motivoOpcao") ?? "").trim();
+  const motivoOutro = String(formData.get("motivoOutro") ?? "").trim();
+  const motivos = new Set(["Esqueceu de reservar", "QR não leu", "Autorizado pela cantina"]);
+  if (motivoOpcao === "Outro") return motivoOutro;
+  return motivos.has(motivoOpcao) ? motivoOpcao : "";
+}
+
+export async function incluirPessoaNovaAction(
+  _prev: EstadoCantina,
+  formData: FormData,
+): Promise<EstadoCantina> {
+  const sessao = await exigirSessao("CANTINA", "ADMIN");
+  const nome = String(formData.get("nome") ?? "").trim();
+  const vinculo = String(formData.get("vinculo") ?? "") === "SERVIDOR" ? "SERVIDOR" : "ALUNO";
+  const motivo = motivoDoFormulario(formData);
+
+  if (!nome) return { erro: "Informe o nome da pessoa." };
+  if (!motivo) {
+    return {
+      erro:
+        String(formData.get("motivoOpcao") ?? "") === "Outro"
+          ? "Escreva o motivo em Outro."
+          : "Escolha o motivo da inclusão.",
+    };
+  }
+
+  const cardapio = await cardapioDeHoje();
+  if (!cardapio) return { erro: "Não há cardápio para hoje." };
+
+  const codigo = `visita-${crypto.randomUUID().slice(0, 8)}`;
+  const registro = await prisma.matricula.create({
+    data: {
+      matricula: codigo,
+      nome,
+      email: `${codigo}@cantina.local`,
+      vinculo,
+      ativa: true,
+    },
+  });
+
+  await prisma.reserva.create({
+    data: {
+      matriculaId: registro.id,
+      cardapioId: cardapio.id,
+      qrToken: novoQrToken(),
+      status: "CONSUMIDA",
+      origem: "MANUAL",
+      motivoManual: motivo,
+      confirmadoEm: new Date(),
+      confirmadoPorId: sessao.sub,
+    },
+  });
+
+  revalidatePath("/cantina");
+  revalidatePath("/admin/matriculas");
   return {
-    ok: true,
-    mensagem: "Consumo confirmado.",
-    nome: registro.nome,
-    matricula: registro.matricula,
+    ...respostaConsumo(registro.nome, registro.matricula, registro.vinculo),
+    mensagem: `${registro.nome} entrou agora e foi confirmada(o). ${textoPagamento(registro.vinculo)}`,
   };
 }
 
@@ -112,10 +189,16 @@ export async function inclusaoManualAction(
 ): Promise<EstadoCantina> {
   const sessao = await exigirSessao("CANTINA", "ADMIN");
   const matricula = String(formData.get("matricula") ?? "").trim();
-  const motivo = String(formData.get("motivo") ?? "").trim();
+  const motivo = motivoDoFormulario(formData);
+  const motivoOpcao = String(formData.get("motivoOpcao") ?? "").trim();
 
   if (!matricula || !motivo) {
-    return { erro: "Informe a matrícula e o motivo da inclusão." };
+    return {
+      erro:
+        motivoOpcao === "Outro"
+          ? "Escreva o motivo em Outro."
+          : "Escolha o motivo da inclusão.",
+    };
   }
 
   const registro = await prisma.matricula.findUnique({ where: { matricula } });
@@ -175,9 +258,7 @@ export async function inclusaoManualAction(
 
   revalidatePath("/cantina");
   return {
-    ok: true,
-    mensagem: `${registro.nome} foi incluída(o) e confirmada(o).`,
-    nome: registro.nome,
-    matricula: registro.matricula,
+    ...respostaConsumo(registro.nome, registro.matricula, registro.vinculo),
+    mensagem: `${registro.nome} foi incluída(o) e confirmada(o). ${textoPagamento(registro.vinculo)}`,
   };
 }

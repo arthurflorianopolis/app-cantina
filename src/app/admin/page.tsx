@@ -1,14 +1,16 @@
 import Link from "next/link";
 import { prisma } from "@/lib/prisma";
 import { exigirSessao } from "@/lib/auth";
-import { dataSimuladaISO, formatarData, hojeISO } from "@/lib/regras";
+import { marcarPresenca } from "@/lib/uso-app";
+import { dataSimuladaISO, formatarData, hojeISO, modoTeste } from "@/lib/regras";
 import { Card, PageShell } from "@/components/ui";
 import { RelogioTeste } from "@/components/cantina/relogio-teste";
 
 export const dynamic = "force-dynamic";
 
 export default async function AdminInicio() {
-  await exigirSessao("ADMIN");
+  const sessao = await exigirSessao("ADMIN");
+  await marcarPresenca(sessao.sub, sessao.papel);
   const hoje = hojeISO();
 
   const [matriculas, cardapioHoje, operadores] = await Promise.all([
@@ -65,9 +67,11 @@ export default async function AdminInicio() {
         </Link>
       </div>
 
-      <div className="mt-6">
-        <RelogioTeste hoje={formatarData(hoje)} simulado={Boolean(dataSimuladaISO())} />
-      </div>
+      {modoTeste() ? (
+        <div className="mt-6">
+          <RelogioTeste hoje={formatarData(hoje)} simulado={Boolean(dataSimuladaISO())} />
+        </div>
+      ) : null}
     </PageShell>
   );
 }

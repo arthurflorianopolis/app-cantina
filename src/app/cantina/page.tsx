@@ -1,9 +1,10 @@
 import Link from "next/link";
 import { prisma } from "@/lib/prisma";
 import { exigirSessao } from "@/lib/auth";
-import { amanhaISO, dataSimuladaISO, formatarData, hojeISO } from "@/lib/regras";
+import { amanhaISO, dataSimuladaISO, formatarData, hojeISO, modoTeste, textoCarnes } from "@/lib/regras";
 import { Card, PageShell } from "@/components/ui";
 import { RelogioTeste } from "@/components/cantina/relogio-teste";
+import { contarVinculo, GraficoVinculo } from "@/components/grafico-vinculo";
 
 export const dynamic = "force-dynamic";
 
@@ -36,6 +37,9 @@ export default async function CantinaPainel() {
   const servidas = reservasHoje.filter((r) => r.status === "CONSUMIDA");
   const manuais = servidas.filter((r) => r.origem === "MANUAL");
   const faltamHoje = reservasHoje.filter((r) => r.status === "RESERVADA").length;
+  const amanhaPorVinculo = contarVinculo(reservasAmanha.map((r) => r.matricula));
+  const hojePorVinculo = contarVinculo(reservasHoje.map((r) => r.matricula));
+  const servidosPorVinculo = contarVinculo(servidas.map((r) => r.matricula));
 
   return (
     <PageShell
@@ -46,19 +50,24 @@ export default async function CantinaPainel() {
         <Card>
           <p className="text-sm text-zinc-500">Previstos amanhã</p>
           <p className="mt-1 text-3xl font-semibold text-ifsc">{reservasAmanha.length}</p>
-          <p className="text-xs text-zinc-500">para a cozinha se preparar</p>
+          <p className="text-xs text-zinc-500">
+            {amanhaPorVinculo.alunos} alunos · {amanhaPorVinculo.servidores} servidores
+          </p>
         </Card>
         <Card>
           <p className="text-sm text-zinc-500">Previstos hoje</p>
           <p className="mt-1 text-3xl font-semibold text-ifsc">{previstosHoje}</p>
-          <p className="text-xs text-zinc-500">quem reservou esta refeição</p>
+          <p className="text-xs text-zinc-500">
+            {hojePorVinculo.alunos} alunos · {hojePorVinculo.servidores} servidores
+          </p>
         </Card>
         <Card>
           <p className="text-sm text-zinc-500">Já servidos hoje</p>
           <p className="mt-1 text-3xl font-semibold text-ifsc">{servidas.length}</p>
-          {manuais.length > 0 ? (
-            <p className="text-xs text-zinc-500">{manuais.length} inclusão(ões) manual(is)</p>
-          ) : null}
+          <p className="text-xs text-zinc-500">
+            {servidosPorVinculo.alunos} alunos · {servidosPorVinculo.servidores} servidores
+            {manuais.length > 0 ? ` · ${manuais.length} manual(is)` : ""}
+          </p>
         </Card>
         <Card>
           <p className="text-sm text-zinc-500">Faltam hoje</p>
@@ -78,7 +87,7 @@ export default async function CantinaPainel() {
           href="/cantina/buscar"
           className="rounded-xl border border-zinc-300 bg-white px-4 py-2.5 text-sm font-semibold"
         >
-          Buscar matrícula
+          Atender sem QR
         </Link>
         <Link
           href="/cantina/cardapio"
@@ -86,6 +95,19 @@ export default async function CantinaPainel() {
         >
           Cardápio de amanhã
         </Link>
+      </div>
+
+      <div className="mt-6 grid gap-4 md:grid-cols-2">
+        <GraficoVinculo
+          titulo="Amanhã, por vínculo"
+          alunos={amanhaPorVinculo.alunos}
+          servidores={amanhaPorVinculo.servidores}
+        />
+        <GraficoVinculo
+          titulo="Servidos hoje, por vínculo"
+          alunos={servidosPorVinculo.alunos}
+          servidores={servidosPorVinculo.servidores}
+        />
       </div>
 
       <div className="mt-6 grid gap-4 md:grid-cols-2">
@@ -124,8 +146,15 @@ export default async function CantinaPainel() {
 
       <div className="mt-6 grid gap-4 md:grid-cols-2">
         <Card>
-          <h2 className="font-semibold">Reservas de amanhã</h2>
-          <p className="text-xs text-zinc-500">A cozinha usa esta lista para se preparar.</p>
+          <div className="flex items-start justify-between gap-3">
+            <div>
+              <h2 className="font-semibold">Reservas de amanhã</h2>
+              <p className="text-xs text-zinc-500">A cozinha usa esta lista para se preparar.</p>
+            </div>
+            <Link href="/cantina/imprimir" className="shrink-0 text-sm font-semibold text-ifsc">
+              Imprimir
+            </Link>
+          </div>
           {reservasAmanha.length === 0 ? (
             <p className="mt-2 text-sm text-zinc-500">Ninguém reservou a refeição de amanhã.</p>
           ) : (
@@ -133,15 +162,29 @@ export default async function CantinaPainel() {
               {reservasAmanha.map((reserva) => (
                 <li key={reserva.id} className="flex items-center justify-between gap-3 py-2">
                   <span>{reserva.matricula.nome}</span>
-                  <span className="text-zinc-500">Reservada</span>
+                  <span className="flex items-center gap-2 text-right text-zinc-500">
+                    {reserva.matricula.vinculo === "SERVIDOR" ? "Servidor · pagar agora" : "Aluno · pago"}
+                    {reserva.matricula.vinculo === "SERVIDOR" && reserva.carnes ? (
+                      <span className="rounded-full bg-amber-100 px-2 py-0.5 text-xs font-semibold text-amber-950">
+                        {textoCarnes(reserva.carnes)}
+                      </span>
+                    ) : null}
+                  </span>
                 </li>
               ))}
             </ul>
           )}
         </Card>
         <Card>
-          <h2 className="font-semibold">Reservas de hoje</h2>
-          <p className="text-xs text-zinc-500">Quem deve passar no QR hoje.</p>
+          <div className="flex items-start justify-between gap-3">
+            <div>
+              <h2 className="font-semibold">Reservas de hoje</h2>
+              <p className="text-xs text-zinc-500">Quem reservou ontem e deve passar no QR hoje.</p>
+            </div>
+            <Link href="/cantina/imprimir" className="shrink-0 text-sm font-semibold text-ifsc">
+              Imprimir
+            </Link>
+          </div>
           {reservasHoje.length === 0 ? (
             <p className="mt-2 text-sm text-zinc-500">Ninguém reservou esta refeição.</p>
           ) : (
@@ -149,8 +192,14 @@ export default async function CantinaPainel() {
               {reservasHoje.map((reserva) => (
                 <li key={reserva.id} className="flex items-center justify-between gap-3 py-2">
                   <span>{reserva.matricula.nome}</span>
-                  <span className="text-zinc-500">
-                    {reserva.status === "CONSUMIDA" ? "Servido" : "Aguardando"}
+                  <span className="flex items-center gap-2 text-right text-zinc-500">
+                    {reserva.matricula.vinculo === "SERVIDOR" ? "Servidor" : "Aluno"}
+                    {reserva.matricula.vinculo === "SERVIDOR" && reserva.carnes ? (
+                      <span className="rounded-full bg-amber-100 px-2 py-0.5 text-xs font-semibold text-amber-950">
+                        {textoCarnes(reserva.carnes)}
+                      </span>
+                    ) : null}
+                    <span>{reserva.status === "CONSUMIDA" ? "Servido" : "Aguardando"}</span>
                   </span>
                 </li>
               ))}
@@ -159,9 +208,11 @@ export default async function CantinaPainel() {
         </Card>
       </div>
 
-      <div className="mt-6">
-        <RelogioTeste hoje={formatarData(hoje)} simulado={Boolean(dataSimuladaISO())} />
-      </div>
+      {modoTeste() ? (
+        <div className="mt-6">
+          <RelogioTeste hoje={formatarData(hoje)} simulado={Boolean(dataSimuladaISO())} />
+        </div>
+      ) : null}
     </PageShell>
   );
 }

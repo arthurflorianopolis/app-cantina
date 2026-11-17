@@ -5,6 +5,10 @@ import { DateTime } from "luxon";
 export const ZONA = "America/Sao_Paulo";
 export const HORA_LIMITE_RESERVA = 22;
 
+export function modoTeste() {
+  return process.env.CANTINA_MODO_TESTE === "1";
+}
+
 function arquivoRelogio() {
   if (process.env.CANTINA_HOJE_ARQUIVO) return process.env.CANTINA_HOJE_ARQUIVO;
   if (fs.existsSync("/data")) return "/data/hoje-simulado";
@@ -12,6 +16,7 @@ function arquivoRelogio() {
 }
 
 export function dataSimuladaISO(): string | null {
+  if (!modoTeste()) return null;
   const env = process.env.CANTINA_HOJE?.trim();
   if (env && /^\d{4}-\d{2}-\d{2}$/.test(env)) return env;
   try {
@@ -24,6 +29,7 @@ export function dataSimuladaISO(): string | null {
 }
 
 export function definirDataSimulada(iso: string | null) {
+  if (!modoTeste()) return;
   const arquivo = arquivoRelogio();
   if (!iso) {
     try {
@@ -92,6 +98,20 @@ export function podeReservar(dataRefeicaoISO: string) {
 export function emailInstitucional(email: string) {
   const e = email.toLowerCase();
   return e.endsWith("@aluno.ifsc.edu.br") || e.endsWith("@ifsc.edu.br");
+}
+
+export function vinculoDoEmail(email: string): "ALUNO" | "SERVIDOR" {
+  return email.toLowerCase().endsWith("@aluno.ifsc.edu.br") ? "ALUNO" : "SERVIDOR";
+}
+
+export function textoPagamento(vinculo: "ALUNO" | "SERVIDOR") {
+  return vinculo === "SERVIDOR"
+    ? "Servidor. Cobrar o pagamento agora."
+    : "Aluno. Almoço já pago.";
+}
+
+export function textoCarnes(quantidade: number) {
+  return quantidade === 2 ? "Duas carnes" : "Uma carne";
 }
 
 export function novoQrToken() {

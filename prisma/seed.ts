@@ -1,6 +1,7 @@
 import { PrismaClient } from "@prisma/client";
 import bcrypt from "bcryptjs";
 import { DateTime } from "luxon";
+import { alinharVinculos, encerrarBootstrap } from "./bootstrap";
 import {
   alunosComLogin,
   alunosPrimeiroAcesso,
@@ -15,7 +16,8 @@ const ZONA = "America/Sao_Paulo";
 async function main() {
   const jaTemUsuario = await prisma.usuario.count();
   if (jaTemUsuario > 0 && process.env.FORCE_SEED !== "1") {
-    console.log("Banco já populado; seed ignorado.");
+    await alinharVinculos();
+    console.log("Banco já populado; vínculos alinhados ao e-mail.");
     return;
   }
 
@@ -87,9 +89,11 @@ async function main() {
 main()
   .then(async () => {
     await prisma.$disconnect();
+    await encerrarBootstrap();
   })
   .catch(async (erro) => {
     console.error(erro);
     await prisma.$disconnect();
+    await encerrarBootstrap();
     process.exit(1);
   });

@@ -5,8 +5,8 @@ import { revalidatePath } from "next/cache";
 import type { Papel } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
 import { exigirSessao } from "@/lib/auth";
-import { parseMatriculasCsv } from "@/lib/csv";
-import { amanhaISO, emailInstitucional } from "@/lib/regras";
+import { lerMatriculas } from "@/lib/csv";
+import { amanhaISO, emailInstitucional, vinculoDoEmail } from "@/lib/regras";
 
 export type EstadoAdmin = { erro?: string; ok?: boolean; mensagem?: string } | null;
 
@@ -17,11 +17,12 @@ export async function importarMatriculasAction(
   await exigirSessao("ADMIN");
   const arquivo = formData.get("arquivo");
   if (!(arquivo instanceof File) || arquivo.size === 0) {
-    return { erro: "Selecione um arquivo CSV." };
+    return { erro: "Selecione a planilha ODS ou o arquivo CSV." };
   }
 
-  const texto = await arquivo.text();
-  const linhas = parseMatriculasCsv(texto);
+  const lidas = lerMatriculas(arquivo.name, Buffer.from(await arquivo.arrayBuffer()));
+  if ("erro" in lidas) return { erro: lidas.erro };
+  const linhas = lidas;
   if (linhas.length === 0) {
     return { erro: "Nenhuma linha válida. Use as colunas matricula, email e nome." };
   }
@@ -30,8 +31,8 @@ export async function importarMatriculasAction(
   for (const linha of linhas) {
     await prisma.matricula.upsert({
       where: { matricula: linha.matricula },
-      create: linha,
-      update: { email: linha.email, nome: linha.nome, ativa: true },
+      create: { ...linha, vinculo: vinculoDoEmail(linha.email) },
+      update: { email: linha.email, nome: linha.nome, ativa: true, vinculo: vinculoDoEmail(linha.email) },
     });
     importadas += 1;
   }
@@ -58,10 +59,11 @@ export async function criarMatriculaAction(
     return { erro: "Use um e-mail institucional (@aluno.ifsc.edu.br ou @ifsc.edu.br)." };
   }
 
+  const vinculo = vinculoDoEmail(email);
   await prisma.matricula.upsert({
     where: { matricula },
-    create: { matricula, email, nome },
-    update: { email, nome, ativa: true },
+    create: { matricula, email, nome, vinculo },
+    update: { email, nome, ativa: true, vinculo },
   });
 
   revalidatePath("/admin/matriculas");

@@ -7,8 +7,9 @@ import {
   hojeISO,
   HORA_LIMITE_RESERVA,
   janelaReservaAberta,
+  textoCarnes,
 } from "@/lib/regras";
-import { Card, PageShell } from "@/components/ui";
+import { Card, PageShell, SeloPagamento } from "@/components/ui";
 import { FormCancelar, FormReservar } from "@/components/aluno/forms";
 
 export const dynamic = "force-dynamic";
@@ -38,6 +39,7 @@ export default async function AlunoInicio() {
     prisma.cardapio.findUnique({ where: { data: amanha } }),
   ]);
 
+  const vinculo = usuario?.matricula?.vinculo ?? usuario?.vinculo ?? "ALUNO";
   const cardapio = cardapioAmanha ?? cardapioHoje ?? null;
   const data = cardapioAmanha ? amanha : hoje;
   const eAmanha = Boolean(cardapioAmanha);
@@ -51,8 +53,15 @@ export default async function AlunoInicio() {
   return (
     <PageShell
       titulo={`Olá, ${sessao.nome.split(" ")[0]}`}
-      descricao="Quando houver cardápio de amanhã, reserve até as 22h. Não há refeição todos os dias."
+      descricao={
+        vinculo === "SERVIDOR"
+          ? "Reserve até as 22h quando houver cardápio de amanhã. O pagamento é feito na hora, na cantina."
+          : "Reserve até as 22h quando houver cardápio de amanhã. O almoço do aluno já está pago."
+      }
     >
+      <div className="mx-auto mb-4 max-w-md">
+        <SeloPagamento vinculo={vinculo} paraQuem="pessoa" />
+      </div>
       <Card className="mx-auto max-w-md">
         <p className="text-xs font-semibold uppercase tracking-wide text-ifsc">
           {eAmanha ? "Cardápio de amanhã" : "Cardápio"}
@@ -71,7 +80,11 @@ export default async function AlunoInicio() {
             <p className="text-sm font-medium text-ifsc">Refeição já confirmada na cantina.</p>
           ) : reservaVisivel?.status === "RESERVADA" ? (
             <>
-              <p className="text-sm text-zinc-700">Reserva confirmada. Apresente o QR na cantina.</p>
+              <p className="text-sm text-zinc-700">
+                {vinculo === "SERVIDOR" && reservaVisivel.carnes
+                  ? `Reserva confirmada, com ${textoCarnes(reservaVisivel.carnes).toLowerCase()}. Apresente o QR na cantina.`
+                  : "Reserva confirmada. Apresente o QR na cantina."}
+              </p>
               <Link
                 href={`/aluno/comprovante/${data}`}
                 className="inline-flex w-full items-center justify-center rounded-xl bg-ifsc px-4 py-2.5 text-sm font-semibold text-white"
@@ -83,10 +96,11 @@ export default async function AlunoInicio() {
           ) : podeReservarAgora && cardapio ? (
             <>
               <p className="text-sm text-zinc-600">
-                Você pode só olhar o cardápio. Se for almoçar amanhã, reserve até às{" "}
-                {HORA_LIMITE_RESERVA}h para gerar o QR.
+                {vinculo === "SERVIDOR"
+                  ? `Escolha uma ou duas carnes e reserve até às ${HORA_LIMITE_RESERVA}h para gerar o QR.`
+                  : `Você pode só olhar o cardápio. Se for almoçar amanhã, reserve até às ${HORA_LIMITE_RESERVA}h para gerar o QR.`}
               </p>
-              <FormReservar data={amanha} />
+              <FormReservar data={amanha} servidor={vinculo === "SERVIDOR"} />
             </>
           ) : eAmanha && !janelaReservaAberta() ? (
             <p className="text-sm text-zinc-500">

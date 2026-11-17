@@ -61,6 +61,10 @@ export async function middleware(req: NextRequest) {
     return NextResponse.redirect(new URL(destino(sessao.papel), req.url));
   }
 
+  if (pathname.startsWith("/conta")) {
+    return NextResponse.next();
+  }
+
   if (pathname.startsWith("/admin") && sessao.papel !== "ADMIN") {
     return NextResponse.redirect(new URL(destino(sessao.papel), req.url));
   }
@@ -89,5 +93,6 @@ export const config = {
     "/aluno/:path*",
     "/cantina/:path*",
     "/admin/:path*",
+    "/conta/:path*",
   ],
 };

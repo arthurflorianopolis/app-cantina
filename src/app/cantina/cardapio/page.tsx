@@ -9,6 +9,9 @@ export default async function CantinaCardapioPage() {
   const amanha = amanhaISO();
   const hoje = hojeISO();
   const cardapioAmanha = await prisma.cardapio.findUnique({ where: { data: amanha } });
+  const reservasAmanha = cardapioAmanha
+    ? await prisma.reserva.count({ where: { cardapioId: cardapioAmanha.id } })
+    : 0;
   const cardapios = await prisma.cardapio.findMany({
     orderBy: { data: "desc" },
     take: 14,
@@ -17,7 +20,7 @@ export default async function CantinaCardapioPage() {
   return (
     <PageShell
       titulo="Cardápio"
-      descricao={`Se houver refeição amanhã (${formatarData(amanha)}), escreva o prato e salve. Se não houver, deixe o campo vazio e salve para retirar a publicação.`}
+      descricao={`Se houver refeição amanhã (${formatarData(amanha)}), escreva o prato e salve. Se não houver, use “Deixar sem refeição amanhã”. Isso apaga as reservas desse dia.`}
     >
       <div className="grid gap-6 md:grid-cols-[minmax(0,360px)_1fr]">
         <Card>
@@ -26,6 +29,7 @@ export default async function CantinaCardapioPage() {
             descricaoInicial={cardapioAmanha?.descricao}
             somenteAmanha
             rotuloData={formatarData(amanha)}
+            reservasDoDia={reservasAmanha}
           />
         </Card>
         <Card>

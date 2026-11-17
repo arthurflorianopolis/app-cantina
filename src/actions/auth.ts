@@ -10,6 +10,8 @@ import {
   exigirSessao,
 } from "@/lib/auth";
 import { emailConfigurado, enviarSenhaTemporaria } from "@/lib/email";
+import { modoTeste } from "@/lib/regras";
+import { registrarEntrada } from "@/lib/uso-app";
 
 export type EstadoForm = { erro?: string; ok?: boolean; mensagem?: string } | null;
 
@@ -43,11 +45,18 @@ export async function loginAction(
   }
 
   const usuario = await prisma.usuario.findUnique({ where: { email } });
+  if (
+    !modoTeste() &&
+    (usuario?.papel === "ALUNO" || (!usuario && email.endsWith("@aluno.ifsc.edu.br")))
+  ) {
+    return { erro: "Alunos e servidores entram com a conta Google." };
+  }
   if (!usuario || !(await bcrypt.compare(senha, usuario.senhaHash))) {
     return { erro: "E-mail ou senha inválidos." };
   }
 
   const sessao = dadosSessao(usuario);
+  await registrarEntrada(usuario.id, usuario.papel);
   await criarSessao(sessao);
   redirect(destinoAposLogin(sessao));
 }
@@ -56,6 +65,10 @@ export async function primeiroAcessoAction(
   _prev: EstadoForm,
   formData: FormData,
 ): Promise<EstadoForm> {
+  if (!modoTeste()) {
+    return { erro: "Alunos e servidores entram com a conta Google." };
+  }
+
   const matricula = String(formData.get("matricula") ?? "").trim();
   if (!matricula) {
     return { erro: "Informe a matrícula." };
@@ -90,6 +103,7 @@ export async function primeiroAcessoAction(
   }
 
   const sessao = dadosSessao({ ...usuario, precisaTrocarSenha: true });
+  await registrarEntrada(usuario.id, usuario.papel);
   await criarSessao(sessao);
   redirect("/alterar-senha");
 }
@@ -192,6 +206,50 @@ export async function alterarSenhaAction(
   const novaSessao = dadosSessao(atualizado);
   await criarSessao(novaSessao);
   redirect(destinoAposLogin(novaSessao));
+}
+
+export async function trocarSenhaLogadoAction(
+  _prev: EstadoForm,
+  formData: FormData,
+): Promise<EstadoForm> {
+  const sessao = await exigirSessao();
+  const atual = String(formData.get("atual") ?? "");
+  const senha = String(formData.get("senha") ?? "");
+  const confirmar = String(formData.get("confirmar") ?? "");
+
+  if (!atual) {
+    return { erro: "Informe a senha atual." };
+  }
+  if (senha.length < 6) {
+    return { erro: "A senha deve ter pelo menos 6 caracteres." };
+  }
+  if (senha !== confirmar) {
+    return { erro: "As senhas não coincidem." };
+  }
+  if (senha === atual) {
+    return { erro: "A senha nova precisa ser diferente da atual." };
+  }
+
+  const usuario = await prisma.usuario.findUnique({
+    where: { id: sessao.sub },
+    include: { matricula: true },
+  });
+  if (!usuario || !(await bcrypt.compare(atual, usuario.senhaHash))) {
+    return { erro: "Senha atual incorreta." };
+  }
+  if (usuario.matricula && senha === usuario.matricula.matricula) {
+    return { erro: "Escolha uma senha diferente do número da matrícula." };
+  }
+
+  await prisma.usuario.update({
+    where: { id: usuario.id },
+    data: {
+      senhaHash: await bcrypt.hash(senha, 10),
+      precisaTrocarSenha: false,
+    },
+  });
+
+  return { ok: true, mensagem: "Senha alterada. No próximo login, use a nova." };
 }
 
 export async function logoutAction() {

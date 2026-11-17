@@ -75,15 +75,40 @@ export function Aviso({
   tipo = "erro",
 }: {
   children: React.ReactNode;
-  tipo?: "erro" | "ok";
+  tipo?: "erro" | "ok" | "alerta";
 }) {
   const classe =
     tipo === "ok"
       ? "border-emerald-200 bg-emerald-50 text-emerald-900"
-      : "border-red-200 bg-red-50 text-red-800";
+      : tipo === "alerta"
+        ? "border-amber-300 bg-amber-50 text-amber-950"
+        : "border-red-200 bg-red-50 text-red-800";
   return (
     <p className={`rounded-xl border px-3 py-2 text-sm ${classe}`} role="status">
       {children}
+    </p>
+  );
+}
+
+export function SeloPagamento({
+  vinculo,
+  paraQuem = "cantina",
+}: {
+  vinculo: "ALUNO" | "SERVIDOR";
+  paraQuem?: "pessoa" | "cantina";
+}) {
+  if (vinculo === "SERVIDOR") {
+    return (
+      <p className="rounded-xl border border-amber-300 bg-amber-50 px-3 py-2 text-sm font-medium text-amber-950">
+        {paraQuem === "pessoa"
+          ? "Servidor. O pagamento é feito na hora, na cantina."
+          : "Servidor. Cobrar o pagamento agora."}
+      </p>
+    );
+  }
+  return (
+    <p className="rounded-xl border border-emerald-200 bg-emerald-50 px-3 py-2 text-sm font-medium text-emerald-900">
+      {paraQuem === "pessoa" ? "Aluno. Seu almoço já está pago." : "Aluno. Almoço já pago."}
     </p>
   );
 }

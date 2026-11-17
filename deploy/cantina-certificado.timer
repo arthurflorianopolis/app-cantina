@@ -1,0 +1,10 @@
+[Unit]
+Description=Renovação diária do certificado da cantina
+
+[Timer]
+OnCalendar=daily
+RandomizedDelaySec=3h
+Persistent=true
+
+[Install]
+WantedBy=timers.target

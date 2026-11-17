@@ -32,15 +32,18 @@ export function destinoAposLogin(sessao: Pick<Sessao, "papel" | "precisaTrocarSe
   return destinoDoPapel(sessao.papel);
 }
 
+export function cookieSeguro() {
+  if (process.env.COOKIE_SECURE === "false") return false;
+  if (process.env.COOKIE_SECURE === "true") return true;
+  return process.env.APP_URL?.startsWith("https://") ?? false;
+}
+
 export function opcoesCookieSessao() {
   return {
     httpOnly: true as const,
     sameSite: "lax" as const,
     path: "/",
-    // Só use cookie Secure quando o site estiver em HTTPS (COOKIE_SECURE=true).
-    // Na VM em http://172.16.110.6 o Chrome/celular descarta o cookie e a
-    // próxima página (ex.: escanear) volta para o login.
-    secure: process.env.COOKIE_SECURE === "true",
+    secure: cookieSeguro(),
     maxAge: 60 * 60 * 24 * 7,
   };
 }

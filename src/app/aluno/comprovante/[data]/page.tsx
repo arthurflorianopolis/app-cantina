@@ -44,6 +44,8 @@ export default async function ComprovantePage({
           nome={usuario.nome}
           data={formatarData(data)}
           prato={cardapio.descricao}
+          vinculo={usuario.matricula.vinculo}
+          carnes={reserva.carnes}
         />
         {reserva.status === "CONSUMIDA" ? (
           <p className="text-center text-sm font-medium text-ifsc">

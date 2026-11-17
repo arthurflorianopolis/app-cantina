@@ -52,5 +52,4 @@ sudo docker-compose up -d --build --remove-orphans
 EOF
 
 echo
-echo "Aplicação em http://172.16.110.6"
-echo "Admin: admin@ifsc.edu.br / admin123  (troque a senha depois)"
+echo "Aplicação em https://cantina.saocarlos.ifsc.edu.br"

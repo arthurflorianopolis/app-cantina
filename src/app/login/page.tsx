@@ -21,12 +21,16 @@ export default async function LoginPage({
     <main className="flex min-h-full items-center justify-center px-4 py-10">
       <div className="w-full max-w-md space-y-6">
         <div className="text-center">
-          <p className="text-sm font-semibold uppercase tracking-widest text-ifsc">
-            IFSC
-          </p>
-          <h1 className="mt-1 text-3xl font-semibold text-ifsc">Cantina</h1>
+          <img
+            src="/logo.png"
+            alt="IFSC São Carlos"
+            width={112}
+            height={112}
+            className="mx-auto h-28 w-28"
+          />
+          <h1 className="mt-3 text-3xl font-semibold text-ifsc">Cantina</h1>
           <p className="mt-2 text-sm text-zinc-600">
-            Quando houver cardápio de amanhã, reserve até as 22h.
+            Alunos e servidores entram com a conta Google e reservam até as 22h.
           </p>
         </div>
         <Card>
