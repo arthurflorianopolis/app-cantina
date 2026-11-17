@@ -3,6 +3,7 @@
 import { revalidatePath } from "next/cache";
 import { prisma } from "@/lib/prisma";
 import { exigirSessao } from "@/lib/auth";
+import { buscarPessoas, pessoaPorNomeExato, type PessoaBusca } from "@/lib/busca-pessoa";
 import { formatarData, hojeISO, novoQrToken, textoCarnes, textoPagamento } from "@/lib/regras";
 
 export type EstadoCantina = {
@@ -13,6 +14,7 @@ export type EstadoCantina = {
   matricula?: string;
   vinculo?: "ALUNO" | "SERVIDOR";
   carnes?: number | null;
+  precisaIncluir?: boolean;
 } | null;
 
 function respostaConsumo(
@@ -118,7 +120,56 @@ export async function confirmarPorMatriculaAction(
   });
 
   revalidatePath("/cantina");
+  revalidatePath("/cantina/buscar");
   return respostaConsumo(registro.nome, registro.matricula, registro.vinculo, reserva.carnes);
+}
+
+export async function sugerirPessoasAction(
+  termo: string,
+  vinculo?: "ALUNO" | "SERVIDOR",
+): Promise<PessoaBusca[]> {
+  await exigirSessao("CANTINA", "ADMIN");
+  return buscarPessoas(termo, { vinculo, limite: 8 });
+}
+
+export async function atenderSemQrAction(matricula: string): Promise<EstadoCantina> {
+  const registro = await prisma.matricula.findUnique({
+    where: { matricula: matricula.trim() },
+  });
+  if (!registro) return { erro: "Matrícula não encontrada." };
+
+  const cardapio = await cardapioDeHoje();
+  if (!cardapio) return { erro: "Não há cardápio para hoje." };
+
+  const reserva = await prisma.reserva.findUnique({
+    where: {
+      matriculaId_cardapioId: {
+        matriculaId: registro.id,
+        cardapioId: cardapio.id,
+      },
+    },
+  });
+
+  if (!reserva || reserva.status === "CANCELADA") {
+    return {
+      precisaIncluir: true,
+      nome: registro.nome,
+      matricula: registro.matricula,
+      vinculo: registro.vinculo,
+    };
+  }
+  if (reserva.status === "CONSUMIDA") {
+    return {
+      ok: true,
+      nome: registro.nome,
+      matricula: registro.matricula,
+      vinculo: registro.vinculo,
+      carnes: registro.vinculo === "SERVIDOR" ? reserva.carnes : null,
+      mensagem: "Esta pessoa já foi atendida hoje.",
+    };
+  }
+
+  return confirmarPorMatriculaAction(registro.matricula);
 }
 
 function motivoDoFormulario(formData: FormData) {
@@ -129,6 +180,74 @@ function motivoDoFormulario(formData: FormData) {
   return motivos.has(motivoOpcao) ? motivoOpcao : "";
 }
 
+async function confirmarPessoaDaLista(
+  matricula: string,
+  motivo: string,
+  sessaoId: string,
+): Promise<EstadoCantina> {
+  const registro = await prisma.matricula.findUnique({ where: { matricula } });
+  if (!registro) return { erro: "Matrícula não encontrada na lista." };
+
+  const cardapio = await cardapioDeHoje();
+  if (!cardapio) return { erro: "Não há cardápio para hoje." };
+
+  const existente = await prisma.reserva.findUnique({
+    where: {
+      matriculaId_cardapioId: {
+        matriculaId: registro.id,
+        cardapioId: cardapio.id,
+      },
+    },
+  });
+
+  if (existente?.status === "CONSUMIDA") {
+    return { erro: "Esta pessoa já foi confirmada hoje." };
+  }
+
+  if (existente && existente.status === "RESERVADA") {
+    await prisma.reserva.update({
+      where: { id: existente.id },
+      data: {
+        status: "CONSUMIDA",
+        confirmadoEm: new Date(),
+        confirmadoPorId: sessaoId,
+      },
+    });
+  } else if (existente) {
+    await prisma.reserva.update({
+      where: { id: existente.id },
+      data: {
+        status: "CONSUMIDA",
+        origem: "MANUAL",
+        motivoManual: motivo,
+        qrToken: novoQrToken(),
+        confirmadoEm: new Date(),
+        confirmadoPorId: sessaoId,
+      },
+    });
+  } else {
+    await prisma.reserva.create({
+      data: {
+        matriculaId: registro.id,
+        cardapioId: cardapio.id,
+        qrToken: novoQrToken(),
+        status: "CONSUMIDA",
+        origem: "MANUAL",
+        motivoManual: motivo,
+        confirmadoEm: new Date(),
+        confirmadoPorId: sessaoId,
+      },
+    });
+  }
+
+  revalidatePath("/cantina");
+  revalidatePath("/cantina/buscar");
+  return {
+    ...respostaConsumo(registro.nome, registro.matricula, registro.vinculo, existente?.carnes),
+    mensagem: `${registro.nome} foi incluída(o) e confirmada(o). ${textoPagamento(registro.vinculo)}`,
+  };
+}
+
 export async function incluirPessoaNovaAction(
   _prev: EstadoCantina,
   formData: FormData,
@@ -137,6 +256,7 @@ export async function incluirPessoaNovaAction(
   const nome = String(formData.get("nome") ?? "").trim();
   const vinculo = String(formData.get("vinculo") ?? "") === "SERVIDOR" ? "SERVIDOR" : "ALUNO";
   const motivo = motivoDoFormulario(formData);
+  const matriculaExistente = String(formData.get("matriculaExistente") ?? "").trim();
 
   if (!nome) return { erro: "Informe o nome da pessoa." };
   if (!motivo) {
@@ -150,6 +270,21 @@ export async function incluirPessoaNovaAction(
 
   const cardapio = await cardapioDeHoje();
   if (!cardapio) return { erro: "Não há cardápio para hoje." };
+
+  const escolhida = matriculaExistente
+    ? await prisma.matricula.findUnique({ where: { matricula: matriculaExistente } })
+    : null;
+  if (escolhida) {
+    return confirmarPessoaDaLista(escolhida.matricula, motivo, sessao.sub);
+  }
+
+  const exato = await pessoaPorNomeExato(nome, vinculo);
+  if (exato.varias) {
+    return { erro: "Há mais de uma pessoa com esse nome. Escolha o nome na lista." };
+  }
+  if (exato.unica) {
+    return confirmarPessoaDaLista(exato.unica.matricula, motivo, sessao.sub);
+  }
 
   const codigo = `visita-${crypto.randomUUID().slice(0, 8)}`;
   const registro = await prisma.matricula.create({
@@ -201,64 +336,5 @@ export async function inclusaoManualAction(
     };
   }
 
-  const registro = await prisma.matricula.findUnique({ where: { matricula } });
-  if (!registro) return { erro: "Matrícula não encontrada na lista." };
-
-  const cardapio = await cardapioDeHoje();
-  if (!cardapio) return { erro: "Não há cardápio para hoje." };
-
-  const existente = await prisma.reserva.findUnique({
-    where: {
-      matriculaId_cardapioId: {
-        matriculaId: registro.id,
-        cardapioId: cardapio.id,
-      },
-    },
-  });
-
-  if (existente?.status === "CONSUMIDA") {
-    return { erro: "Esta pessoa já foi confirmada hoje." };
-  }
-
-  if (existente && existente.status === "RESERVADA") {
-    await prisma.reserva.update({
-      where: { id: existente.id },
-      data: {
-        status: "CONSUMIDA",
-        confirmadoEm: new Date(),
-        confirmadoPorId: sessao.sub,
-      },
-    });
-  } else if (existente) {
-    await prisma.reserva.update({
-      where: { id: existente.id },
-      data: {
-        status: "CONSUMIDA",
-        origem: "MANUAL",
-        motivoManual: motivo,
-        qrToken: novoQrToken(),
-        confirmadoEm: new Date(),
-        confirmadoPorId: sessao.sub,
-      },
-    });
-  } else {
-    await prisma.reserva.create({
-      data: {
-        matriculaId: registro.id,
-        cardapioId: cardapio.id,
-        qrToken: novoQrToken(),
-        status: "CONSUMIDA",
-        origem: "MANUAL",
-        motivoManual: motivo,
-        confirmadoEm: new Date(),
-        confirmadoPorId: sessao.sub,
-      },
-    });
-  }
-
-  revalidatePath("/cantina");
-  return {
-    ...respostaConsumo(registro.nome, registro.matricula, registro.vinculo),
-    mensagem: `${registro.nome} foi incluída(o) e confirmada(o). ${textoPagamento(registro.vinculo)}`,
-  };
+  return confirmarPessoaDaLista(matricula, motivo, sessao.sub);
 }

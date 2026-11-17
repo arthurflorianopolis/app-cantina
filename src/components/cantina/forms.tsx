@@ -7,6 +7,7 @@ import {
   inclusaoManualAction,
   type EstadoCantina,
 } from "@/actions/cantina";
+import { NomeComSugestoes } from "@/components/cantina/busca-nome";
 import { Aviso, Botao, Campo } from "@/components/ui";
 
 export function BotaoConfirmar({ matricula }: { matricula: string }) {
@@ -63,6 +64,7 @@ export function FormPessoaNova({ nomeInicial = "" }: { nomeInicial?: string }) {
   const [estado, action, pending] = useActionState(incluirPessoaNovaAction, null as EstadoCantina);
   const [motivo, setMotivo] = useState<string>(MOTIVOS[0]);
   const [vinculo, setVinculo] = useState<"ALUNO" | "SERVIDOR">("ALUNO");
+  const [matriculaExistente, setMatriculaExistente] = useState("");
 
   return (
     <form action={action} className="space-y-4">
@@ -70,7 +72,13 @@ export function FormPessoaNova({ nomeInicial = "" }: { nomeInicial?: string }) {
       {estado?.ok ? (
         <Aviso tipo={estado.vinculo === "SERVIDOR" ? "alerta" : "ok"}>{estado.mensagem}</Aviso>
       ) : null}
-      <Campo label="Nome" name="nome" required defaultValue={nomeInicial} />
+      <input type="hidden" name="matriculaExistente" value={matriculaExistente} />
+      <NomeComSugestoes
+        key={vinculo}
+        nomeInicial={nomeInicial}
+        vinculo={vinculo}
+        onMatricula={setMatriculaExistente}
+      />
       <fieldset className="space-y-2">
         <legend className="text-sm font-medium text-zinc-700">Quem é</legend>
         <label className="flex items-center gap-2 text-sm">
@@ -79,7 +87,10 @@ export function FormPessoaNova({ nomeInicial = "" }: { nomeInicial?: string }) {
             name="vinculo"
             value="ALUNO"
             checked={vinculo === "ALUNO"}
-            onChange={() => setVinculo("ALUNO")}
+            onChange={() => {
+              setVinculo("ALUNO");
+              setMatriculaExistente("");
+            }}
           />
           Aluno, almoço já pago
         </label>
@@ -89,7 +100,10 @@ export function FormPessoaNova({ nomeInicial = "" }: { nomeInicial?: string }) {
             name="vinculo"
             value="SERVIDOR"
             checked={vinculo === "SERVIDOR"}
-            onChange={() => setVinculo("SERVIDOR")}
+            onChange={() => {
+              setVinculo("SERVIDOR");
+              setMatriculaExistente("");
+            }}
           />
           Servidor, paga agora
         </label>

@@ -1,29 +1,26 @@
 import Link from "next/link";
 import { prisma } from "@/lib/prisma";
 import { exigirSessao } from "@/lib/auth";
+import { buscarPessoas } from "@/lib/busca-pessoa";
 import { hojeISO, textoCarnes } from "@/lib/regras";
 import { Card, PageShell, SeloPagamento } from "@/components/ui";
+import { AtenderPessoa, BuscaSemQr } from "@/components/cantina/busca-nome";
 import { BotaoConfirmar, FormInclusaoManual, FormPessoaNova } from "@/components/cantina/forms";
 
 export default async function BuscarPage({
   searchParams,
 }: {
-  searchParams: Promise<{ q?: string }>;
+  searchParams: Promise<{ q?: string; matricula?: string }>;
 }) {
   await exigirSessao("CANTINA", "ADMIN");
-  const { q } = await searchParams;
+  const { q, matricula } = await searchParams;
   const termo = (q ?? "").trim();
+  const matriculaExata = (matricula ?? "").trim();
 
-  const pessoa = termo
-    ? await prisma.matricula.findFirst({
-        where: {
-          OR: [
-            { matricula: { contains: termo } },
-            { nome: { contains: termo } },
-          ],
-        },
-      })
+  const pessoa = matriculaExata
+    ? await prisma.matricula.findUnique({ where: { matricula: matriculaExata } })
     : null;
+  const varias = !pessoa && termo.length >= 2 ? await buscarPessoas(termo, { limite: 12 }) : [];
 
   const cardapio = await prisma.cardapio.findUnique({ where: { data: hojeISO() } });
   const reserva =
@@ -45,28 +42,37 @@ export default async function BuscarPage({
       titulo="Atender sem QR"
       descricao="A pessoa está na fila e o código não abriu. Procure o nome ou a matrícula."
     >
-      <form className="mb-6 flex gap-2">
-        <input
-          name="q"
-          defaultValue={termo}
-          placeholder="Nome ou matrícula"
-          className="w-full rounded-xl border border-zinc-300 bg-white px-3 py-2.5 text-sm"
-        />
-        <button className="rounded-xl bg-ifsc px-4 py-2.5 text-sm font-semibold text-white">
-          Procurar
-        </button>
-      </form>
+      <BuscaSemQr inicial={termo} />
 
       {!termo ? (
         <Card>
           <p className="text-sm text-zinc-600">
-            Se a pessoa já reservou, a tela só pede para confirmar. Se não reservou, a inclusão
-            manual aparece na hora, com o motivo para escolher.
+            Comece a digitar o nome. Alunos da matrícula aparecem na hora. Servidor só aparece
+            se já estiver na lista. Quem esqueceu o QR entra como servido ao ser escolhido.
           </p>
         </Card>
       ) : null}
 
-      {termo && !pessoa ? (
+      {termo && !pessoa && varias.length > 0 ? (
+        <Card className="mx-auto mb-6 max-w-lg">
+          <h2 className="font-semibold">Encontrados na lista</h2>
+          <ul className="mt-3 divide-y divide-zinc-100">
+            {varias.map((item) => (
+              <li key={item.matricula} className="flex items-center justify-between gap-3 py-2">
+                <span>
+                  <span className="block text-sm font-medium">{item.nome}</span>
+                  <span className="text-xs text-zinc-500">
+                    {item.vinculo === "SERVIDOR" ? "Servidor" : "Aluno"} · {item.matricula}
+                  </span>
+                </span>
+                <AtenderPessoa matricula={item.matricula}>Atender</AtenderPessoa>
+              </li>
+            ))}
+          </ul>
+        </Card>
+      ) : null}
+
+      {termo && !pessoa && varias.length === 0 ? (
         <Card className="mx-auto mb-6 max-w-lg">
           <h2 className="font-semibold">Não está na lista</h2>
           <p className="mt-1 text-sm text-zinc-600">
@@ -87,7 +93,12 @@ export default async function BuscarPage({
           </div>
 
           {reserva?.status === "CONSUMIDA" ? (
-            <p className="mt-4 text-sm font-medium text-ifsc">Esta pessoa já foi atendida hoje.</p>
+            <p className="mt-4 text-sm font-medium text-ifsc">
+              Esta pessoa já foi atendida hoje.
+              {pessoa.vinculo === "SERVIDOR" && reserva.carnes
+                ? ` ${textoCarnes(reserva.carnes)}.`
+                : ""}
+            </p>
           ) : reserva?.status === "RESERVADA" ? (
             <div className="mt-4 space-y-3">
               <p className="text-sm text-zinc-700">
