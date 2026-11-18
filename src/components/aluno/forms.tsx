@@ -31,7 +31,17 @@ export function FormReservar({ data, servidor = false }: { data: string; servido
             Duas carnes
           </label>
         </fieldset>
-      ) : null}
+      ) : (
+        <label className="flex items-start gap-2 text-sm text-zinc-800">
+          <input type="checkbox" name="carnes" value="2" className="mt-0.5" />
+          <span>
+            Duas carnes
+            <span className="mt-0.5 block text-xs text-zinc-500">
+              A segunda porção é paga na hora, na cantina. O almoço continua pago.
+            </span>
+          </span>
+        </label>
+      )}
       <Botao type="submit" className="w-full" disabled={pending}>
         {pending ? "Reservando..." : "Reservar e gerar QR"}
       </Botao>

@@ -26,15 +26,21 @@ export function QrComprovante({
         <p className="font-semibold text-zinc-900">{nome}</p>
         <p className="text-sm capitalize text-zinc-600">{data}</p>
         <p className="mt-2 text-sm text-zinc-700">{prato}</p>
-        {vinculo === "SERVIDOR" && carnes ? (
+        {carnes ? (
           <p className="mt-2 text-sm font-semibold text-zinc-900">
             {carnes === 2 ? "Duas carnes" : "Uma carne"}
           </p>
         ) : null}
         <p
-          className={`mt-3 text-sm font-semibold ${vinculo === "SERVIDOR" ? "text-amber-800" : "text-emerald-800"}`}
+          className={`mt-3 text-sm font-semibold ${
+            vinculo === "SERVIDOR" || carnes === 2 ? "text-amber-800" : "text-emerald-800"
+          }`}
         >
-          {vinculo === "SERVIDOR" ? "Servidor. Pague na cantina." : "Aluno. Almoço já pago."}
+          {vinculo === "SERVIDOR"
+            ? "Servidor. Pague na cantina."
+            : carnes === 2
+              ? "Aluno. Almoço já pago. A segunda carne é paga na cantina."
+              : "Aluno. Almoço já pago."}
         </p>
       </div>
       <p className="max-w-xs text-center text-xs text-zinc-500">

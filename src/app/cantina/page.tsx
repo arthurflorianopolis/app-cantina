@@ -163,9 +163,19 @@ export default async function CantinaPainel() {
                 <li key={reserva.id} className="flex items-center justify-between gap-3 py-2">
                   <span>{reserva.matricula.nome}</span>
                   <span className="flex items-center gap-2 text-right text-zinc-500">
-                    {reserva.matricula.vinculo === "SERVIDOR" ? "Servidor · pagar agora" : "Aluno · pago"}
-                    {reserva.matricula.vinculo === "SERVIDOR" && reserva.carnes ? (
-                      <span className="rounded-full bg-amber-100 px-2 py-0.5 text-xs font-semibold text-amber-950">
+                    {reserva.matricula.vinculo === "SERVIDOR"
+                      ? "Servidor · pagar agora"
+                      : reserva.carnes === 2
+                        ? "Aluno · pago, cobrar 2ª"
+                        : "Aluno · pago"}
+                    {reserva.carnes ? (
+                      <span
+                        className={`rounded-full px-2 py-0.5 text-xs font-semibold ${
+                          reserva.matricula.vinculo === "SERVIDOR" || reserva.carnes === 2
+                            ? "bg-amber-100 text-amber-950"
+                            : "bg-zinc-100 text-zinc-700"
+                        }`}
+                      >
                         {textoCarnes(reserva.carnes)}
                       </span>
                     ) : null}
@@ -193,9 +203,19 @@ export default async function CantinaPainel() {
                 <li key={reserva.id} className="flex items-center justify-between gap-3 py-2">
                   <span>{reserva.matricula.nome}</span>
                   <span className="flex items-center gap-2 text-right text-zinc-500">
-                    {reserva.matricula.vinculo === "SERVIDOR" ? "Servidor" : "Aluno"}
-                    {reserva.matricula.vinculo === "SERVIDOR" && reserva.carnes ? (
-                      <span className="rounded-full bg-amber-100 px-2 py-0.5 text-xs font-semibold text-amber-950">
+                    {reserva.matricula.vinculo === "SERVIDOR"
+                      ? "Servidor"
+                      : reserva.carnes === 2
+                        ? "Aluno · cobrar 2ª"
+                        : "Aluno"}
+                    {reserva.carnes ? (
+                      <span
+                        className={`rounded-full px-2 py-0.5 text-xs font-semibold ${
+                          reserva.matricula.vinculo === "SERVIDOR" || reserva.carnes === 2
+                            ? "bg-amber-100 text-amber-950"
+                            : "bg-zinc-100 text-zinc-700"
+                        }`}
+                      >
                         {textoCarnes(reserva.carnes)}
                       </span>
                     ) : null}

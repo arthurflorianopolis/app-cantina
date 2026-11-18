@@ -104,10 +104,10 @@ export function vinculoDoEmail(email: string): "ALUNO" | "SERVIDOR" {
   return email.toLowerCase().endsWith("@aluno.ifsc.edu.br") ? "ALUNO" : "SERVIDOR";
 }
 
-export function textoPagamento(vinculo: "ALUNO" | "SERVIDOR") {
-  return vinculo === "SERVIDOR"
-    ? "Servidor. Cobrar o pagamento agora."
-    : "Aluno. Almoço já pago.";
+export function textoPagamento(vinculo: "ALUNO" | "SERVIDOR", carnes?: number | null) {
+  if (vinculo === "SERVIDOR") return "Servidor. Cobrar o pagamento agora.";
+  if (carnes === 2) return "Aluno. Almoço já pago. Cobrar a segunda carne agora.";
+  return "Aluno. Almoço já pago.";
 }
 
 export function textoCarnes(quantidade: number) {

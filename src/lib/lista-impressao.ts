@@ -26,7 +26,7 @@ async function listaDoDia(data: string, rotulo: "Hoje" | "Amanhã"): Promise<Lis
       nome: reserva.matricula.nome,
       matricula: reserva.matricula.matricula,
       vinculo: reserva.matricula.vinculo,
-      carnes: reserva.matricula.vinculo === "SERVIDOR" ? reserva.carnes : null,
+      carnes: reserva.carnes,
     }))
     .sort((a, b) => a.nome.localeCompare(b.nome, "pt-BR"));
 
@@ -63,8 +63,12 @@ export function csvReservas(listas: ListaDia[]) {
           reserva.nome,
           reserva.matricula,
           reserva.vinculo === "SERVIDOR" ? "Servidor" : "Aluno",
-          reserva.vinculo === "SERVIDOR" ? "Pagar na hora" : "Já pago",
-          reserva.vinculo === "SERVIDOR" && reserva.carnes ? String(reserva.carnes) : "",
+          reserva.vinculo === "SERVIDOR"
+            ? "Pagar na hora"
+            : reserva.carnes === 2
+              ? "Já pago · cobrar 2ª carne"
+              : "Já pago",
+          reserva.carnes ? String(reserva.carnes) : "",
         ]
           .map(celula)
           .join(";"),

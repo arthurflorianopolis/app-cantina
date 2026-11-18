@@ -9,7 +9,8 @@ import { garantirMatriculaServidor } from "@/lib/servidor";
 
 export type EstadoReserva = { erro: string } | { ok: true } | null;
 
-function carnesDoServidor(formData: FormData): number | { erro: string } {
+function carnesEscolhidas(formData: FormData, servidor: boolean): number | { erro: string } {
+  if (!servidor) return formData.get("carnes") === "2" ? 2 : 1;
   const valor = Number(formData.get("carnes"));
   if (valor !== 1 && valor !== 2) {
     return { erro: "Escolha se quer uma ou duas carnes." };
@@ -68,8 +69,8 @@ export async function reservarHojeAction(
   }
 
   const servidor = usuario.matricula.vinculo === "SERVIDOR";
-  const carnes = servidor ? carnesDoServidor(formData) : null;
-  if (carnes && typeof carnes === "object") return carnes;
+  const carnes = carnesEscolhidas(formData, servidor);
+  if (typeof carnes === "object") return carnes;
 
   if (existente) {
     await prisma.reserva.update({

@@ -22,9 +22,13 @@ export async function GET(req: NextRequest) {
       matricula: reserva.matricula.matricula,
       nome: reserva.matricula.nome,
       vinculo: reserva.matricula.vinculo === "SERVIDOR" ? "Servidor" : "Aluno",
-      pagamento: reserva.matricula.vinculo === "SERVIDOR" ? "Na hora" : "Já pago",
-      carnes:
-        reserva.matricula.vinculo === "SERVIDOR" && reserva.carnes ? String(reserva.carnes) : "",
+      pagamento:
+        reserva.matricula.vinculo === "SERVIDOR"
+          ? "Na hora"
+          : reserva.carnes === 2
+            ? "Já pago · 2ª carne"
+            : "Já pago",
+      carnes: reserva.carnes ? String(reserva.carnes) : "",
       status: rotuloStatus(reserva.status, cardapio.data),
       origem: reserva.origem === "MANUAL" ? "Manual" : "App",
       motivo: reserva.motivoManual ?? "",

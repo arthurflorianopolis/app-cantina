@@ -29,9 +29,13 @@ export default async function RelatorioPage({
       nome: reserva.matricula.nome,
       matricula: reserva.matricula.matricula,
       vinculo: reserva.matricula.vinculo === "SERVIDOR" ? "Servidor" : "Aluno",
-      pagamento: reserva.matricula.vinculo === "SERVIDOR" ? "Na hora" : "Já pago",
-      carnes:
-        reserva.matricula.vinculo === "SERVIDOR" && reserva.carnes ? String(reserva.carnes) : "",
+      pagamento:
+        reserva.matricula.vinculo === "SERVIDOR"
+          ? "Na hora"
+          : reserva.carnes === 2
+            ? "Já pago · 2ª carne"
+            : "Já pago",
+      carnes: reserva.carnes ? String(reserva.carnes) : "",
       status: rotuloStatus(reserva.status, cardapio.data),
       origem: reserva.origem === "MANUAL" ? "Manual" : "App",
     })),

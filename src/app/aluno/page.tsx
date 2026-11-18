@@ -56,11 +56,11 @@ export default async function AlunoInicio() {
       descricao={
         vinculo === "SERVIDOR"
           ? "Reserve até as 22h quando houver cardápio de amanhã. O pagamento é feito na hora, na cantina."
-          : "Reserve até as 22h quando houver cardápio de amanhã. O almoço do aluno já está pago."
+          : "Reserve até as 22h quando houver cardápio de amanhã. O almoço do aluno já está pago. Uma segunda carne, se quiser, é paga na cantina."
       }
     >
       <div className="mx-auto mb-4 max-w-md">
-        <SeloPagamento vinculo={vinculo} paraQuem="pessoa" />
+        <SeloPagamento vinculo={vinculo} paraQuem="pessoa" carnes={reservaVisivel?.carnes} />
       </div>
       <Card className="mx-auto max-w-md">
         <p className="text-xs font-semibold uppercase tracking-wide text-ifsc">
@@ -81,8 +81,12 @@ export default async function AlunoInicio() {
           ) : reservaVisivel?.status === "RESERVADA" ? (
             <>
               <p className="text-sm text-zinc-700">
-                {vinculo === "SERVIDOR" && reservaVisivel.carnes
-                  ? `Reserva confirmada, com ${textoCarnes(reservaVisivel.carnes).toLowerCase()}. Apresente o QR na cantina.`
+                {reservaVisivel.carnes
+                  ? `Reserva confirmada, com ${textoCarnes(reservaVisivel.carnes).toLowerCase()}${
+                      vinculo === "ALUNO" && reservaVisivel.carnes === 2
+                        ? ". A segunda carne é paga na cantina"
+                        : ""
+                    }. Apresente o QR na cantina.`
                   : "Reserva confirmada. Apresente o QR na cantina."}
               </p>
               <Link
@@ -98,7 +102,7 @@ export default async function AlunoInicio() {
               <p className="text-sm text-zinc-600">
                 {vinculo === "SERVIDOR"
                   ? `Escolha uma ou duas carnes e reserve até às ${HORA_LIMITE_RESERVA}h para gerar o QR.`
-                  : `Você pode só olhar o cardápio. Se for almoçar amanhã, reserve até às ${HORA_LIMITE_RESERVA}h para gerar o QR.`}
+                  : `Se for almoçar amanhã, reserve até às ${HORA_LIMITE_RESERVA}h. O almoço já inclui uma carne.`}
               </p>
               <FormReservar data={amanha} servidor={vinculo === "SERVIDOR"} />
             </>

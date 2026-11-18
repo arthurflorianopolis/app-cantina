@@ -23,15 +23,14 @@ function respostaConsumo(
   vinculo: "ALUNO" | "SERVIDOR",
   carnes?: number | null,
 ): EstadoCantina {
-  const carne =
-    vinculo === "SERVIDOR" && carnes ? ` ${textoCarnes(carnes)}.` : "";
+  const carne = carnes ? ` ${textoCarnes(carnes)}.` : "";
   return {
     ok: true,
     vinculo,
     nome,
     matricula,
-    carnes: vinculo === "SERVIDOR" ? carnes : null,
-    mensagem: `Consumo confirmado.${carne} ${textoPagamento(vinculo)}`,
+    carnes: carnes ?? null,
+    mensagem: `Consumo confirmado.${carne} ${textoPagamento(vinculo, carnes)}`,
   };
 }
 
@@ -164,7 +163,7 @@ export async function atenderSemQrAction(matricula: string): Promise<EstadoCanti
       nome: registro.nome,
       matricula: registro.matricula,
       vinculo: registro.vinculo,
-      carnes: registro.vinculo === "SERVIDOR" ? reserva.carnes : null,
+      carnes: reserva.carnes,
       mensagem: "Esta pessoa já foi atendida hoje.",
     };
   }
@@ -244,7 +243,7 @@ async function confirmarPessoaDaLista(
   revalidatePath("/cantina/buscar");
   return {
     ...respostaConsumo(registro.nome, registro.matricula, registro.vinculo, existente?.carnes),
-    mensagem: `${registro.nome} foi incluída(o) e confirmada(o). ${textoPagamento(registro.vinculo)}`,
+    mensagem: `${registro.nome} foi incluída(o) e confirmada(o). ${textoPagamento(registro.vinculo, existente?.carnes)}`,
   };
 }
 

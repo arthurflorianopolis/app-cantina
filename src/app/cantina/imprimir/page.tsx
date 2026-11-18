@@ -11,14 +11,26 @@ function quantidade(valor: number, um: string, varios: string) {
 }
 
 function contagem(lista: ListaDia) {
-  const alunos = lista.reservas.filter((reserva) => reserva.vinculo === "ALUNO").length;
+  const alunos = lista.reservas.filter((reserva) => reserva.vinculo === "ALUNO");
   const servidores = lista.reservas.filter((reserva) => reserva.vinculo === "SERVIDOR");
-  const carnes = servidores.reduce((soma, reserva) => soma + (reserva.carnes ?? 0), 0);
+  const carnesServidor = servidores.reduce((soma, reserva) => soma + (reserva.carnes ?? 0), 0);
+  const segundasAluno = alunos.filter((reserva) => reserva.carnes === 2).length;
   const total = quantidade(lista.reservas.length, "reserva", "reservas");
   if (lista.reservas.length === 0) return total;
-  const base = `${total} · ${quantidade(alunos, "aluno", "alunos")} · ${quantidade(servidores.length, "servidor", "servidores")}`;
-  if (carnes === 0) return base;
-  return `${base} · ${quantidade(carnes, "porção de carne de servidor", "porções de carne de servidor")}`;
+  const partes = [
+    total,
+    quantidade(alunos.length, "aluno", "alunos"),
+    quantidade(servidores.length, "servidor", "servidores"),
+  ];
+  if (carnesServidor > 0) {
+    partes.push(
+      quantidade(carnesServidor, "porção de carne de servidor", "porções de carne de servidor"),
+    );
+  }
+  if (segundasAluno > 0) {
+    partes.push(quantidade(segundasAluno, "segunda carne de aluno", "segundas carnes de aluno"));
+  }
+  return partes.join(" · ");
 }
 
 function TabelaDia({ lista }: { lista: ListaDia }) {
@@ -56,11 +68,13 @@ function TabelaDia({ lista }: { lista: ListaDia }) {
                 <td className="py-2 pr-3">{reserva.nome}</td>
                 <td className="py-2 pr-3">{reserva.matricula}</td>
                 <td className="py-2 pr-3">
-                  {reserva.vinculo === "SERVIDOR" ? "Servidor · pagar" : "Aluno · pago"}
+                  {reserva.vinculo === "SERVIDOR"
+                    ? "Servidor · pagar"
+                    : reserva.carnes === 2
+                      ? "Aluno · pago, cobrar 2ª"
+                      : "Aluno · pago"}
                 </td>
-                <td className="py-2 pr-3">
-                  {reserva.vinculo === "SERVIDOR" && reserva.carnes ? reserva.carnes : ""}
-                </td>
+                <td className="py-2 pr-3">{reserva.carnes ?? ""}</td>
                 <td className="py-2 text-center">
                   <span className="inline-block h-4 w-4 border border-zinc-700 align-middle" />
                 </td>

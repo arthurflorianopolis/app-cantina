@@ -3,11 +3,13 @@ import bcrypt from "bcryptjs";
 import { alunosComLogin, alunosPrimeiroAcesso } from "./demo";
 
 const prisma = new PrismaClient();
-const senhasDeTeste = ["admin123", "cantina123", "aluno123"];
+const senhasDeTeste = ["admin123", "cantina123", "aluno123", "funcionario123"];
 
 function matriculaDeTeste(matricula: string, email: string) {
   return (
     matricula.startsWith("srv.teste") ||
+    matricula === "srv-funcionario" ||
+    email === "funcionario@ifsc.edu.br" ||
     matricula.startsWith("visita-") ||
     email.endsWith("@cantina.local")
   );

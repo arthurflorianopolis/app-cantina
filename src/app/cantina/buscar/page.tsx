@@ -89,21 +89,27 @@ export default async function BuscarPage({
           <h2 className="font-semibold">{pessoa.nome}</h2>
           <p className="text-sm text-zinc-600">Matrícula {pessoa.matricula}</p>
           <div className="mt-3">
-            <SeloPagamento vinculo={pessoa.vinculo} />
+            <SeloPagamento vinculo={pessoa.vinculo} carnes={reserva?.carnes} />
           </div>
 
           {reserva?.status === "CONSUMIDA" ? (
             <p className="mt-4 text-sm font-medium text-ifsc">
               Esta pessoa já foi atendida hoje.
-              {pessoa.vinculo === "SERVIDOR" && reserva.carnes
-                ? ` ${textoCarnes(reserva.carnes)}.`
+              {reserva.carnes
+                ? ` ${textoCarnes(reserva.carnes)}${
+                    pessoa.vinculo === "ALUNO" && reserva.carnes === 2 ? ". Cobrar a segunda carne." : "."
+                  }`
                 : ""}
             </p>
           ) : reserva?.status === "RESERVADA" ? (
             <div className="mt-4 space-y-3">
               <p className="text-sm text-zinc-700">
-                {pessoa.vinculo === "SERVIDOR" && reserva.carnes
-                  ? `Já tinha reserva, com ${textoCarnes(reserva.carnes).toLowerCase()}. Confirme a refeição.`
+                {reserva.carnes
+                  ? `Já tinha reserva, com ${textoCarnes(reserva.carnes).toLowerCase()}${
+                      pessoa.vinculo === "ALUNO" && reserva.carnes === 2
+                        ? ". O almoço está pago; cobre a segunda carne"
+                        : ""
+                    }. Confirme a refeição.`
                   : "Já tinha reserva. Confirme a refeição."}
               </p>
               <BotaoConfirmar matricula={pessoa.matricula} />

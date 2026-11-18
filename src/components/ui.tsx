@@ -93,9 +93,11 @@ export function Aviso({
 export function SeloPagamento({
   vinculo,
   paraQuem = "cantina",
+  carnes,
 }: {
   vinculo: "ALUNO" | "SERVIDOR";
   paraQuem?: "pessoa" | "cantina";
+  carnes?: number | null;
 }) {
   if (vinculo === "SERVIDOR") {
     return (
@@ -103,6 +105,15 @@ export function SeloPagamento({
         {paraQuem === "pessoa"
           ? "Servidor. O pagamento é feito na hora, na cantina."
           : "Servidor. Cobrar o pagamento agora."}
+      </p>
+    );
+  }
+  if (carnes === 2) {
+    return (
+      <p className="rounded-xl border border-amber-300 bg-amber-50 px-3 py-2 text-sm font-medium text-amber-950">
+        {paraQuem === "pessoa"
+          ? "Aluno. O almoço já está pago. A segunda carne é paga na cantina."
+          : "Aluno. Almoço já pago. Cobrar a segunda carne agora."}
       </p>
     );
   }

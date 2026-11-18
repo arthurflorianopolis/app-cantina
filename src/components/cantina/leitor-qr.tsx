@@ -5,6 +5,63 @@ import { confirmarPorQrAction, type EstadoCantina } from "@/actions/cantina";
 import { lerQrDoArquivo, lerQrDoCanvas } from "@/components/cantina/decodificar-qr";
 import { Aviso, Botao } from "@/components/ui";
 
+let audioLeitura: AudioContext | null = null;
+
+function contextoAudio() {
+  if (typeof window === "undefined") return null;
+  const navegador = window as Window & { webkitAudioContext?: typeof AudioContext };
+  const Ctor = window.AudioContext ?? navegador.webkitAudioContext;
+  if (!Ctor) return null;
+  if (!audioLeitura) audioLeitura = new Ctor();
+  return audioLeitura;
+}
+
+function liberarSom() {
+  const ctx = contextoAudio();
+  if (ctx?.state === "suspended") void ctx.resume();
+}
+
+function tocarAviso() {
+  const ctx = contextoAudio();
+  if (!ctx) return;
+  const emitir = () => {
+    if (ctx.state !== "running") return;
+    const agora = ctx.currentTime;
+    const osc = ctx.createOscillator();
+    const ganho = ctx.createGain();
+    osc.type = "sine";
+    osc.frequency.setValueAtTime(880, agora);
+    osc.frequency.setValueAtTime(1175, agora + 0.08);
+    ganho.gain.setValueAtTime(0.0001, agora);
+    ganho.gain.exponentialRampToValueAtTime(0.22, agora + 0.02);
+    ganho.gain.exponentialRampToValueAtTime(0.0001, agora + 0.22);
+    osc.connect(ganho);
+    ganho.connect(ctx.destination);
+    osc.start(agora);
+    osc.stop(agora + 0.24);
+  };
+  if (ctx.state === "suspended") {
+    void ctx.resume().then(emitir);
+    return;
+  }
+  emitir();
+}
+
+function avisarLeitura() {
+  try {
+    if (typeof navigator !== "undefined" && typeof navigator.vibrate === "function") {
+      navigator.vibrate([120, 40, 120]);
+    }
+  } catch {
+    // aparelho sem vibração, ou o navegador bloqueou
+  }
+  try {
+    tocarAviso();
+  } catch {
+    // o navegador pode exigir um toque antes de liberar o som
+  }
+}
+
 export function LeitorQr() {
   const [resultado, setResultado] = useState<EstadoCantina>(null);
   const [aviso, setAviso] = useState<string | null>(null);
@@ -30,9 +87,7 @@ export function LeitorQr() {
     if (lendo.current) return;
     lendo.current = true;
     pararCamera();
-    if (typeof navigator !== "undefined" && navigator.vibrate) {
-      navigator.vibrate(80);
-    }
+    avisarLeitura();
     startTransition(async () => {
       const resposta = await confirmarPorQrAction(texto);
       setResultado(resposta);
@@ -62,6 +117,7 @@ export function LeitorQr() {
   }
 
   async function iniciarCamera() {
+    liberarSom();
     setAviso(null);
     setResultado(null);
     pararCamera();
@@ -102,12 +158,17 @@ export function LeitorQr() {
   }
 
   useEffect(() => {
+    window.addEventListener("pointerdown", liberarSom);
     void iniciarCamera();
-    return () => pararCamera();
+    return () => {
+      window.removeEventListener("pointerdown", liberarSom);
+      pararCamera();
+    };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   const servidor = resultado?.ok && resultado.vinculo === "SERVIDOR";
+  const segundaCarne = resultado?.ok && !servidor && resultado.carnes === 2;
 
   return (
     <div className="space-y-3">
@@ -124,12 +185,27 @@ export function LeitorQr() {
           ) : null}
         </div>
       ) : null}
-      {resultado?.ok && !servidor ? (
+      {segundaCarne ? (
+        <div className="rounded-2xl border-2 border-amber-500 bg-amber-100 px-4 py-5 text-center shadow-sm">
+          <p className="text-sm font-bold uppercase tracking-widest text-amber-800">Pagamento</p>
+          <p className="mt-1 text-lg font-semibold text-amber-950">Almoço já pago</p>
+          <p className="mt-1 text-3xl font-bold leading-tight text-amber-950">
+            Cobrar a segunda carne agora
+          </p>
+          <p className="mt-2 text-base font-semibold text-amber-950">{resultado?.nome}</p>
+          <p className="text-sm text-amber-900">{resultado?.matricula}</p>
+          <p className="mt-3 text-2xl font-bold text-amber-950">Duas carnes</p>
+        </div>
+      ) : null}
+      {resultado?.ok && !servidor && !segundaCarne ? (
         <div className="rounded-2xl border border-emerald-300 bg-emerald-50 px-4 py-4 text-center">
           <p className="text-xl font-bold text-emerald-900">Almoço já pago</p>
           <p className="mt-1 text-sm font-medium text-emerald-950">
             {resultado.nome} ({resultado.matricula})
           </p>
+          {resultado.carnes === 1 ? (
+            <p className="mt-2 text-base font-semibold text-emerald-950">Uma carne</p>
+          ) : null}
         </div>
       ) : null}
 
@@ -189,7 +265,15 @@ export function LeitorQr() {
               Parar câmera
             </Botao>
           )}
-          <Botao type="button" variant="secondary" className="w-full" onClick={() => arquivoRef.current?.click()}>
+          <Botao
+            type="button"
+            variant="secondary"
+            className="w-full"
+            onClick={() => {
+              liberarSom();
+              arquivoRef.current?.click();
+            }}
+          >
             Tirar foto do QR
           </Botao>
         </div>

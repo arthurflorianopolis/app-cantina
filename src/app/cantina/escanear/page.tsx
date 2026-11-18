@@ -8,7 +8,7 @@ export default async function EscanearPage() {
   return (
     <PageShell
       titulo="Escanear QR"
-      descricao="Aponte para o QR. Servidor paga na hora. Aluno já pagou."
+      descricao="Aponte para o QR. Servidor paga na hora. Aluno já pagou. Se o aluno pediu duas carnes, cobre só a segunda."
     >
       <div className="mx-auto max-w-lg">
         <LeitorQr />
