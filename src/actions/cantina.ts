@@ -3,8 +3,9 @@
 import { revalidatePath } from "next/cache";
 import { prisma } from "@/lib/prisma";
 import { exigirSessao } from "@/lib/auth";
-import { buscarPessoas, pessoaPorNomeExato, type PessoaBusca } from "@/lib/busca-pessoa";
-import { formatarData, hojeISO, novoQrToken, textoCarnes, textoPagamento } from "@/lib/regras";
+import { buscarPessoas, type PessoaBusca } from "@/lib/busca-pessoa";
+import { contarReservasForaDoHorario } from "@/lib/fora-horario";
+import { formatarData, hojeISO, LIMITE_RESERVAS_FORA_DO_HORARIO, textoCarnes, textoPagamento } from "@/lib/regras";
 
 export type EstadoCantina = {
   erro?: string;
@@ -14,7 +15,6 @@ export type EstadoCantina = {
   matricula?: string;
   vinculo?: "ALUNO" | "SERVIDOR";
   carnes?: number | null;
-  precisaIncluir?: boolean;
 } | null;
 
 function respostaConsumo(
@@ -103,7 +103,7 @@ export async function confirmarPorMatriculaAction(
   });
 
   if (!reserva || reserva.status === "CANCELADA") {
-    return { erro: "Não há reserva ativa. Use a inclusão manual." };
+    return { erro: "Não há reserva ativa para confirmar." };
   }
   if (reserva.status === "CONSUMIDA") {
     return { erro: "Esta pessoa já foi confirmada hoje." };
@@ -151,7 +151,7 @@ export async function atenderSemQrAction(matricula: string): Promise<EstadoCanti
 
   if (!reserva || reserva.status === "CANCELADA") {
     return {
-      precisaIncluir: true,
+      ok: true,
       nome: registro.nome,
       matricula: registro.matricula,
       vinculo: registro.vinculo,
@@ -171,26 +171,25 @@ export async function atenderSemQrAction(matricula: string): Promise<EstadoCanti
   return confirmarPorMatriculaAction(registro.matricula);
 }
 
-function motivoDoFormulario(formData: FormData) {
-  const motivoOpcao = String(formData.get("motivoOpcao") ?? "").trim();
-  const motivoOutro = String(formData.get("motivoOutro") ?? "").trim();
-  const motivos = new Set(["Esqueceu de reservar", "QR não leu", "Autorizado pela cantina"]);
-  if (motivoOpcao === "Outro") return motivoOutro;
-  return motivos.has(motivoOpcao) ? motivoOpcao : "";
-}
-
-async function confirmarPessoaDaLista(
-  matricula: string,
-  motivo: string,
-  sessaoId: string,
+export async function liberarAlunoAction(
+  _prev: EstadoCantina,
+  formData: FormData,
 ): Promise<EstadoCantina> {
+  const sessao = await exigirSessao("CANTINA", "ADMIN");
+  const matricula = String(formData.get("matricula") ?? "").trim();
   const registro = await prisma.matricula.findUnique({ where: { matricula } });
   if (!registro) return { erro: "Matrícula não encontrada na lista." };
+  if (registro.vinculo !== "ALUNO") {
+    return { erro: "Servidor sem reserva almoça por fora do aplicativo." };
+  }
+  if (registro.bloqueado) {
+    return { erro: "Este aluno está bloqueado. Só o administrador desbloqueia." };
+  }
 
   const cardapio = await cardapioDeHoje();
   if (!cardapio) return { erro: "Não há cardápio para hoje." };
 
-  const existente = await prisma.reserva.findUnique({
+  const reserva = await prisma.reserva.findUnique({
     where: {
       matriculaId_cardapioId: {
         matriculaId: registro.id,
@@ -198,142 +197,35 @@ async function confirmarPessoaDaLista(
       },
     },
   });
-
-  if (existente?.status === "CONSUMIDA") {
-    return { erro: "Esta pessoa já foi confirmada hoje." };
+  if (reserva?.status === "RESERVADA" || reserva?.status === "CONSUMIDA") {
+    return { erro: "Este aluno já tem reserva hoje. Confirme o consumo." };
   }
 
-  if (existente && existente.status === "RESERVADA") {
-    await prisma.reserva.update({
-      where: { id: existente.id },
-      data: {
-        status: "CONSUMIDA",
-        confirmadoEm: new Date(),
-        confirmadoPorId: sessaoId,
-      },
-    });
-  } else if (existente) {
-    await prisma.reserva.update({
-      where: { id: existente.id },
-      data: {
-        status: "CONSUMIDA",
-        origem: "MANUAL",
-        motivoManual: motivo,
-        qrToken: novoQrToken(),
-        confirmadoEm: new Date(),
-        confirmadoPorId: sessaoId,
-      },
-    });
-  } else {
-    await prisma.reserva.create({
-      data: {
+  await prisma.liberacao.upsert({
+    where: {
+      matriculaId_cardapioId: {
         matriculaId: registro.id,
         cardapioId: cardapio.id,
-        qrToken: novoQrToken(),
-        status: "CONSUMIDA",
-        origem: "MANUAL",
-        motivoManual: motivo,
-        confirmadoEm: new Date(),
-        confirmadoPorId: sessaoId,
       },
-    });
-  }
-
-  revalidatePath("/cantina");
-  revalidatePath("/cantina/buscar");
-  return {
-    ...respostaConsumo(registro.nome, registro.matricula, registro.vinculo, existente?.carnes),
-    mensagem: `${registro.nome} foi incluída(o) e confirmada(o). ${textoPagamento(registro.vinculo, existente?.carnes)}`,
-  };
-}
-
-export async function incluirPessoaNovaAction(
-  _prev: EstadoCantina,
-  formData: FormData,
-): Promise<EstadoCantina> {
-  const sessao = await exigirSessao("CANTINA", "ADMIN");
-  const nome = String(formData.get("nome") ?? "").trim();
-  const vinculo = String(formData.get("vinculo") ?? "") === "SERVIDOR" ? "SERVIDOR" : "ALUNO";
-  const motivo = motivoDoFormulario(formData);
-  const matriculaExistente = String(formData.get("matriculaExistente") ?? "").trim();
-
-  if (!nome) return { erro: "Informe o nome da pessoa." };
-  if (!motivo) {
-    return {
-      erro:
-        String(formData.get("motivoOpcao") ?? "") === "Outro"
-          ? "Escreva o motivo em Outro."
-          : "Escolha o motivo da inclusão.",
-    };
-  }
-
-  const cardapio = await cardapioDeHoje();
-  if (!cardapio) return { erro: "Não há cardápio para hoje." };
-
-  const escolhida = matriculaExistente
-    ? await prisma.matricula.findUnique({ where: { matricula: matriculaExistente } })
-    : null;
-  if (escolhida) {
-    return confirmarPessoaDaLista(escolhida.matricula, motivo, sessao.sub);
-  }
-
-  const exato = await pessoaPorNomeExato(nome, vinculo);
-  if (exato.varias) {
-    return { erro: "Há mais de uma pessoa com esse nome. Escolha o nome na lista." };
-  }
-  if (exato.unica) {
-    return confirmarPessoaDaLista(exato.unica.matricula, motivo, sessao.sub);
-  }
-
-  const codigo = `visita-${crypto.randomUUID().slice(0, 8)}`;
-  const registro = await prisma.matricula.create({
-    data: {
-      matricula: codigo,
-      nome,
-      email: `${codigo}@cantina.local`,
-      vinculo,
-      ativa: true,
     },
-  });
-
-  await prisma.reserva.create({
-    data: {
+    create: {
       matriculaId: registro.id,
       cardapioId: cardapio.id,
-      qrToken: novoQrToken(),
-      status: "CONSUMIDA",
-      origem: "MANUAL",
-      motivoManual: motivo,
-      confirmadoEm: new Date(),
-      confirmadoPorId: sessao.sub,
+      liberadoPorId: sessao.sub,
     },
+    update: {},
   });
 
-  revalidatePath("/cantina");
-  revalidatePath("/admin/matriculas");
+  const usadas = await contarReservasForaDoHorario(registro.id, registro.desbloqueadoEm);
+  const proxima = Math.min(usadas + 1, LIMITE_RESERVAS_FORA_DO_HORARIO);
+
+  revalidatePath("/cantina/buscar");
+  revalidatePath("/aluno");
   return {
-    ...respostaConsumo(registro.nome, registro.matricula, registro.vinculo),
-    mensagem: `${registro.nome} entrou agora e foi confirmada(o). ${textoPagamento(registro.vinculo)}`,
+    ok: true,
+    nome: registro.nome,
+    matricula: registro.matricula,
+    vinculo: registro.vinculo,
+    mensagem: `${registro.nome} pode reservar a refeição de hoje no aplicativo. Será a reserva fora do horário ${proxima} de ${LIMITE_RESERVAS_FORA_DO_HORARIO}.`,
   };
-}
-
-export async function inclusaoManualAction(
-  _prev: EstadoCantina,
-  formData: FormData,
-): Promise<EstadoCantina> {
-  const sessao = await exigirSessao("CANTINA", "ADMIN");
-  const matricula = String(formData.get("matricula") ?? "").trim();
-  const motivo = motivoDoFormulario(formData);
-  const motivoOpcao = String(formData.get("motivoOpcao") ?? "").trim();
-
-  if (!matricula || !motivo) {
-    return {
-      erro:
-        motivoOpcao === "Outro"
-          ? "Escreva o motivo em Outro."
-          : "Escolha o motivo da inclusão.",
-    };
-  }
-
-  return confirmarPessoaDaLista(matricula, motivo, sessao.sub);
 }

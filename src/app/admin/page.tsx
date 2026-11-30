@@ -13,13 +13,14 @@ export default async function AdminInicio() {
   await marcarPresenca(sessao.sub, sessao.papel);
   const hoje = hojeISO();
 
-  const [matriculas, cardapioHoje, operadores] = await Promise.all([
+  const [matriculas, cardapioHoje, operadores, bloqueados] = await Promise.all([
     prisma.matricula.count(),
     prisma.cardapio.findUnique({
       where: { data: hoje },
       include: { reservas: true },
     }),
     prisma.usuario.count({ where: { papel: { in: ["CANTINA", "ADMIN"] } } }),
+    prisma.matricula.count({ where: { bloqueado: true, vinculo: "ALUNO" } }),
   ]);
 
   const reservadasHoje =
@@ -29,7 +30,7 @@ export default async function AdminInicio() {
 
   return (
     <PageShell titulo="Administração" descricao="Lista de matrículas, cardápio e relatórios.">
-      <div className="grid gap-3 sm:grid-cols-3">
+      <div className="grid gap-3 sm:grid-cols-4">
         <Card>
           <p className="text-sm text-zinc-500">Matrículas</p>
           <p className="mt-1 text-3xl font-semibold text-ifsc">{matriculas}</p>
@@ -44,6 +45,13 @@ export default async function AdminInicio() {
             {servidasHoje}/{reservadasHoje}
           </p>
           <p className="text-xs text-zinc-500">servidos / previstos</p>
+        </Card>
+        <Card>
+          <p className="text-sm text-zinc-500">Alunos bloqueados</p>
+          <p className="mt-1 text-3xl font-semibold text-ifsc">{bloqueados}</p>
+          <Link href="/admin/matriculas" className="text-xs font-semibold text-ifsc">
+            Desbloquear na lista
+          </Link>
         </Card>
       </div>
 

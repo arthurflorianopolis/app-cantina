@@ -4,6 +4,7 @@ import { DateTime } from "luxon";
 
 export const ZONA = "America/Sao_Paulo";
 export const HORA_LIMITE_RESERVA = 22;
+export const LIMITE_RESERVAS_FORA_DO_HORARIO = 3;
 
 export function modoTeste() {
   return process.env.CANTINA_MODO_TESTE === "1";
@@ -116,6 +117,12 @@ export function textoCarnes(quantidade: number) {
 
 export function novoQrToken() {
   return crypto.randomUUID().replaceAll("-", "") + crypto.randomUUID().replaceAll("-", "");
+}
+
+export function textoOrigem(origem: "APP" | "MANUAL", foraDoHorario: boolean) {
+  if (foraDoHorario) return "Fora do horário";
+  if (origem === "MANUAL") return "Manual";
+  return "App";
 }
 
 export function rotuloStatus(status: "RESERVADA" | "CONSUMIDA" | "CANCELADA", dataISO: string) {

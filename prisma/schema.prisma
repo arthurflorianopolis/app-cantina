@@ -35,11 +35,14 @@ model Matricula {
   email     String
   nome      String
   vinculo   Vinculo    @default(ALUNO)
-  ativa     Boolean    @default(true)
-  createdAt DateTime   @default(now())
-  updatedAt DateTime   @updatedAt
-  usuario   Usuario?
-  reservas  Reserva[]
+  ativa          Boolean    @default(true)
+  bloqueado      Boolean    @default(false)
+  desbloqueadoEm DateTime?
+  createdAt      DateTime   @default(now())
+  updatedAt      DateTime   @updatedAt
+  usuario        Usuario?
+  reservas       Reserva[]
+  liberacoes     Liberacao[]
 
   @@index([email])
 }
@@ -56,6 +59,7 @@ model Usuario {
   matricula           Matricula? @relation(fields: [matriculaId], references: [id])
   createdAt           DateTime    @default(now())
   confirmacoes        Reserva[]   @relation("ConfirmadoPor")
+  liberacoes          Liberacao[] @relation("LiberadoPor")
   acessos             Acesso[]
   presenca            Presenca?
 }
@@ -64,9 +68,10 @@ model Cardapio {
   id        String    @id @default(cuid())
   data      String    @unique
   descricao String
-  createdAt DateTime  @default(now())
-  updatedAt DateTime  @updatedAt
-  reservas  Reserva[]
+  createdAt  DateTime    @default(now())
+  updatedAt  DateTime    @updatedAt
+  reservas   Reserva[]
+  liberacoes Liberacao[]
 }
 
 model Reserva {
@@ -79,6 +84,7 @@ model Reserva {
   status          StatusReserva
   carnes          Int?
   origem          OrigemReserva  @default(APP)
+  foraDoHorario   Boolean        @default(false)
   motivoManual    String?
   confirmadoPorId String?
   confirmadoPor   Usuario?       @relation("ConfirmadoPor", fields: [confirmadoPorId], references: [id])
@@ -89,6 +95,19 @@ model Reserva {
   @@unique([matriculaId, cardapioId])
   @@index([qrToken])
   @@index([status])
+}
+
+model Liberacao {
+  id            String    @id @default(cuid())
+  matriculaId   String
+  matricula     Matricula @relation(fields: [matriculaId], references: [id], onDelete: Cascade)
+  cardapioId    String
+  cardapio      Cardapio  @relation(fields: [cardapioId], references: [id], onDelete: Cascade)
+  liberadoPorId String
+  liberadoPor   Usuario   @relation("LiberadoPor", fields: [liberadoPorId], references: [id])
+  createdAt     DateTime  @default(now())
+
+  @@unique([matriculaId, cardapioId])
 }
 
 model Acesso {

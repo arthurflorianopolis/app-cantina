@@ -1,18 +1,30 @@
 import Link from "next/link";
 import { prisma } from "@/lib/prisma";
 import { exigirSessao } from "@/lib/auth";
+import { contarReservasForaDoHorario } from "@/lib/fora-horario";
 import {
   amanhaISO,
   formatarData,
   hojeISO,
   HORA_LIMITE_RESERVA,
   janelaReservaAberta,
+  LIMITE_RESERVAS_FORA_DO_HORARIO,
   textoCarnes,
 } from "@/lib/regras";
-import { Card, PageShell, SeloPagamento } from "@/components/ui";
+import { Aviso, Card, PageShell, SeloPagamento } from "@/components/ui";
 import { FormCancelar, FormReservar } from "@/components/aluno/forms";
 
 export const dynamic = "force-dynamic";
+
+function AvisoForaDoHorario({ usadas }: { usadas: number }) {
+  const proxima = usadas + 1;
+  return (
+    <Aviso tipo="alerta">
+      Esta reserva é fora do horário e será a {proxima}ª de {LIMITE_RESERVAS_FORA_DO_HORARIO}. Se
+      passar de {LIMITE_RESERVAS_FORA_DO_HORARIO}, a conta fica bloqueada.
+    </Aviso>
+  );
+}
 
 async function reservaDoDia(matriculaId: string | undefined, cardapioId: string | undefined) {
   if (!matriculaId || !cardapioId) return null;
@@ -40,10 +52,26 @@ export default async function AlunoInicio() {
   ]);
 
   const vinculo = usuario?.matricula?.vinculo ?? usuario?.vinculo ?? "ALUNO";
+  const bloqueado = Boolean(usuario?.matricula?.bloqueado && vinculo === "ALUNO");
   const cardapio = cardapioAmanha ?? cardapioHoje ?? null;
   const data = cardapioAmanha ? amanha : hoje;
   const eAmanha = Boolean(cardapioAmanha);
-  const podeReservarAgora = eAmanha && janelaReservaAberta();
+  const podeReservarAgora = eAmanha && janelaReservaAberta() && !bloqueado;
+  const usadas =
+    usuario?.matricula && vinculo === "ALUNO"
+      ? await contarReservasForaDoHorario(usuario.matricula.id, usuario.matricula.desbloqueadoEm)
+      : 0;
+  const liberacaoHoje =
+    usuario?.matricula && cardapioHoje && vinculo === "ALUNO" && !bloqueado
+      ? await prisma.liberacao.findUnique({
+          where: {
+            matriculaId_cardapioId: {
+              matriculaId: usuario.matricula.id,
+              cardapioId: cardapioHoje.id,
+            },
+          },
+        })
+      : null;
 
   const [reservaVisivel, reservaHoje] = await Promise.all([
     reservaDoDia(usuario?.matricula?.id, cardapio?.id),
@@ -55,10 +83,16 @@ export default async function AlunoInicio() {
       titulo={`Olá, ${sessao.nome.split(" ")[0]}`}
       descricao={
         vinculo === "SERVIDOR"
-          ? "Reserve até as 22h quando houver cardápio de amanhã. O pagamento é feito na hora, na cantina."
-          : "Reserve até as 22h quando houver cardápio de amanhã. O almoço do aluno já está pago. Uma segunda carne, se quiser, é paga na cantina."
+          ? "Reserve até as 22h quando houver cardápio de amanhã. Sem reserva, o almoço fica fora do aplicativo."
+          : "Reserve até as 22h quando houver cardápio de amanhã. Se a cantina liberar, dá para reservar a refeição de hoje. Três reservas fora do horário bloqueiam a conta."
       }
     >
+      {vinculo === "ALUNO" ? (
+        <p className="mx-auto mb-4 max-w-md text-sm text-zinc-600">
+          Reservas fora do horário: {usadas} de {LIMITE_RESERVAS_FORA_DO_HORARIO}.
+          {bloqueado ? " Conta bloqueada. Procure a administração." : ""}
+        </p>
+      ) : null}
       <div className="mx-auto mb-4 max-w-md">
         <SeloPagamento vinculo={vinculo} paraQuem="pessoa" carnes={reservaVisivel?.carnes} />
       </div>
@@ -97,6 +131,10 @@ export default async function AlunoInicio() {
               </Link>
               {podeReservarAgora ? <FormCancelar data={data} /> : null}
             </>
+          ) : bloqueado ? (
+            <p className="text-sm text-zinc-700">
+              Sua conta está bloqueada para novas reservas. Procure a administração.
+            </p>
           ) : podeReservarAgora && cardapio ? (
             <>
               <p className="text-sm text-zinc-600">
@@ -110,6 +148,12 @@ export default async function AlunoInicio() {
             <p className="text-sm text-zinc-500">
               Prazo de reserva encerrado às {HORA_LIMITE_RESERVA}h.
             </p>
+          ) : !eAmanha && cardapio && liberacaoHoje && !reservaHoje ? (
+            <>
+              <p className="text-sm text-zinc-700">A cantina liberou a reserva de hoje.</p>
+              <AvisoForaDoHorario usadas={usadas} />
+              <FormReservar data={hoje} />
+            </>
           ) : !eAmanha && cardapio ? (
             <p className="text-sm text-zinc-500">
               Este é o cardápio de hoje (publicado ontem). A reserva já encerrou. Quando a cantina
@@ -120,6 +164,20 @@ export default async function AlunoInicio() {
           )}
         </div>
       </Card>
+
+      {eAmanha && liberacaoHoje && !reservaHoje ? (
+        <Card className="mx-auto mt-4 max-w-md">
+          <h2 className="font-semibold">Refeição de hoje</h2>
+          <p className="mt-2 text-sm text-zinc-700">
+            A cantina liberou a reserva de hoje
+            {cardapioHoje ? `: ${cardapioHoje.descricao}` : ""}.
+          </p>
+          <div className="mt-4 space-y-3">
+            <AvisoForaDoHorario usadas={usadas} />
+            <FormReservar data={hoje} />
+          </div>
+        </Card>
+      ) : null}
 
       {eAmanha && reservaHoje?.status === "RESERVADA" ? (
         <p className="mx-auto mt-4 max-w-md text-center text-sm">

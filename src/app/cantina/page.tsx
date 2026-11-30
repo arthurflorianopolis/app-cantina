@@ -31,11 +31,17 @@ export default async function CantinaPainel() {
 
   const reservasAmanha =
     cardapioAmanha?.reservas.filter((r) => r.status !== "CANCELADA") ?? [];
-  const reservasHoje =
-    cardapioHoje?.reservas.filter((r) => r.status !== "CANCELADA") ?? [];
+  const reservasHoje = [
+    ...(cardapioHoje?.reservas.filter((r) => r.status !== "CANCELADA") ?? []),
+  ].sort((a, b) => {
+    const faltaA = a.status === "RESERVADA" ? 0 : 1;
+    const faltaB = b.status === "RESERVADA" ? 0 : 1;
+    if (faltaA !== faltaB) return faltaA - faltaB;
+    return a.matricula.nome.localeCompare(b.matricula.nome, "pt-BR");
+  });
   const previstosHoje = reservasHoje.length;
   const servidas = reservasHoje.filter((r) => r.status === "CONSUMIDA");
-  const manuais = servidas.filter((r) => r.origem === "MANUAL");
+  const foraDoHorario = reservasHoje.filter((r) => r.foraDoHorario);
   const faltamHoje = reservasHoje.filter((r) => r.status === "RESERVADA").length;
   const amanhaPorVinculo = contarVinculo(reservasAmanha.map((r) => r.matricula));
   const hojePorVinculo = contarVinculo(reservasHoje.map((r) => r.matricula));
@@ -66,7 +72,7 @@ export default async function CantinaPainel() {
           <p className="mt-1 text-3xl font-semibold text-ifsc">{servidas.length}</p>
           <p className="text-xs text-zinc-500">
             {servidosPorVinculo.alunos} alunos · {servidosPorVinculo.servidores} servidores
-            {manuais.length > 0 ? ` · ${manuais.length} manual(is)` : ""}
+            {foraDoHorario.length > 0 ? ` · ${foraDoHorario.length} fora do horário` : ""}
           </p>
         </Card>
         <Card>
@@ -189,7 +195,7 @@ export default async function CantinaPainel() {
           <div className="flex items-start justify-between gap-3">
             <div>
               <h2 className="font-semibold">Reservas de hoje</h2>
-              <p className="text-xs text-zinc-500">Quem reservou ontem e deve passar no QR hoje.</p>
+              <p className="text-xs text-zinc-500">Quem ainda não almoçou aparece primeiro.</p>
             </div>
             <Link href="/cantina/imprimir" className="shrink-0 text-sm font-semibold text-ifsc">
               Imprimir

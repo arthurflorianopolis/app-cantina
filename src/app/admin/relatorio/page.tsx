@@ -1,6 +1,6 @@
 import { prisma } from "@/lib/prisma";
 import { exigirSessao } from "@/lib/auth";
-import { formatarDataCurta, hojeISO, rotuloStatus } from "@/lib/regras";
+import { formatarDataCurta, hojeISO, rotuloStatus, textoOrigem } from "@/lib/regras";
 import { Card, PageShell } from "@/components/ui";
 import { GraficoDias, GraficoVinculo } from "@/components/grafico-vinculo";
 
@@ -37,7 +37,7 @@ export default async function RelatorioPage({
             : "Já pago",
       carnes: reserva.carnes ? String(reserva.carnes) : "",
       status: rotuloStatus(reserva.status, cardapio.data),
-      origem: reserva.origem === "MANUAL" ? "Manual" : "App",
+      origem: textoOrigem(reserva.origem, reserva.foraDoHorario),
     })),
   );
 
@@ -62,10 +62,10 @@ export default async function RelatorioPage({
     ...contagem,
   }));
   const faltas = linhas.filter((l) => l.status === "Não compareceu").length;
-  const manuais = linhas.filter((l) => l.origem === "Manual").length;
+  const foraDoHorario = linhas.filter((l) => l.origem === "Fora do horário").length;
 
   return (
-    <PageShell titulo="Relatório" descricao="Reservas, consumo, faltas e inclusões manuais.">
+    <PageShell titulo="Relatório" descricao="Reservas, consumo, faltas e reservas fora do horário.">
       <form className="mb-6 flex flex-wrap items-end gap-3">
         <label className="text-sm">
           De
@@ -110,8 +110,8 @@ export default async function RelatorioPage({
           <p className="text-2xl font-semibold text-ifsc">{faltas}</p>
         </Card>
         <Card>
-          <p className="text-sm text-zinc-500">Manuais</p>
-          <p className="text-2xl font-semibold text-ifsc">{manuais}</p>
+          <p className="text-sm text-zinc-500">Fora do horário</p>
+          <p className="text-2xl font-semibold text-ifsc">{foraDoHorario}</p>
         </Card>
       </div>
 

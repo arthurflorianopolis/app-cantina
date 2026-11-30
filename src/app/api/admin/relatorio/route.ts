@@ -2,7 +2,7 @@ import Papa from "papaparse";
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { exigirSessao } from "@/lib/auth";
-import { hojeISO, rotuloStatus } from "@/lib/regras";
+import { hojeISO, rotuloStatus, textoOrigem } from "@/lib/regras";
 
 export async function GET(req: NextRequest) {
   await exigirSessao("ADMIN");
@@ -30,7 +30,7 @@ export async function GET(req: NextRequest) {
             : "Já pago",
       carnes: reserva.carnes ? String(reserva.carnes) : "",
       status: rotuloStatus(reserva.status, cardapio.data),
-      origem: reserva.origem === "MANUAL" ? "Manual" : "App",
+      origem: textoOrigem(reserva.origem, reserva.foraDoHorario),
       motivo: reserva.motivoManual ?? "",
     })),
   );

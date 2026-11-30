@@ -2,10 +2,11 @@ import Link from "next/link";
 import { prisma } from "@/lib/prisma";
 import { exigirSessao } from "@/lib/auth";
 import { buscarPessoas } from "@/lib/busca-pessoa";
-import { hojeISO, textoCarnes } from "@/lib/regras";
+import { contarReservasForaDoHorario } from "@/lib/fora-horario";
+import { hojeISO, LIMITE_RESERVAS_FORA_DO_HORARIO, textoCarnes } from "@/lib/regras";
 import { Card, PageShell, SeloPagamento } from "@/components/ui";
 import { AtenderPessoa, BuscaSemQr } from "@/components/cantina/busca-nome";
-import { BotaoConfirmar, FormInclusaoManual, FormPessoaNova } from "@/components/cantina/forms";
+import { BotaoConfirmar, FormLiberar } from "@/components/cantina/forms";
 
 export default async function BuscarPage({
   searchParams,
@@ -34,21 +35,36 @@ export default async function BuscarPage({
           },
         })
       : null;
+  const liberacao =
+    pessoa && cardapio
+      ? await prisma.liberacao.findUnique({
+          where: {
+            matriculaId_cardapioId: {
+              matriculaId: pessoa.id,
+              cardapioId: cardapio.id,
+            },
+          },
+        })
+      : null;
+  const usadas =
+    pessoa?.vinculo === "ALUNO"
+      ? await contarReservasForaDoHorario(pessoa.id, pessoa.desbloqueadoEm)
+      : 0;
 
   const semReserva = !reserva || reserva.status === "CANCELADA";
 
   return (
     <PageShell
       titulo="Atender sem QR"
-      descricao="A pessoa está na fila e o código não abriu. Procure o nome ou a matrícula."
+      descricao="Procure quem já reservou para confirmar. Aluno sem reserva só pode ser liberado para reservar no aplicativo."
     >
       <BuscaSemQr inicial={termo} />
 
       {!termo ? (
         <Card>
           <p className="text-sm text-zinc-600">
-            Comece a digitar o nome. Alunos da matrícula aparecem na hora. Servidor só aparece
-            se já estiver na lista. Quem esqueceu o QR entra como servido ao ser escolhido.
+            Comece a digitar o nome. Quem já reservou é confirmado aqui. Aluno sem reserva recebe
+            só a liberação. Servidor sem reserva almoça por fora do aplicativo.
           </p>
         </Card>
       ) : null}
@@ -76,11 +92,8 @@ export default async function BuscarPage({
         <Card className="mx-auto mb-6 max-w-lg">
           <h2 className="font-semibold">Não está na lista</h2>
           <p className="mt-1 text-sm text-zinc-600">
-            “{termo}” não foi encontrado. Inclua a pessoa agora.
+            “{termo}” não foi encontrado. A cantina não cadastra pessoa na hora.
           </p>
-          <div className="mt-4">
-            <FormPessoaNova nomeInicial={/^\d+$/.test(termo) ? "" : termo} />
-          </div>
         </Card>
       ) : null}
 
@@ -91,6 +104,12 @@ export default async function BuscarPage({
           <div className="mt-3">
             <SeloPagamento vinculo={pessoa.vinculo} carnes={reserva?.carnes} />
           </div>
+          {pessoa.vinculo === "ALUNO" ? (
+            <p className="mt-3 text-sm text-zinc-600">
+              Reservas fora do horário: {usadas} de {LIMITE_RESERVAS_FORA_DO_HORARIO}.
+              {pessoa.bloqueado ? " Conta bloqueada." : ""}
+            </p>
+          ) : null}
 
           {reserva?.status === "CONSUMIDA" ? (
             <p className="mt-4 text-sm font-medium text-ifsc">
@@ -111,29 +130,32 @@ export default async function BuscarPage({
                         : ""
                     }. Confirme a refeição.`
                   : "Já tinha reserva. Confirme a refeição."}
+                {reserva.foraDoHorario ? " Reserva feita fora do horário." : ""}
               </p>
               <BotaoConfirmar matricula={pessoa.matricula} />
             </div>
+          ) : semReserva && pessoa.vinculo === "SERVIDOR" ? (
+            <p className="mt-4 text-sm text-zinc-700">
+              Sem reserva. Servidor almoça por fora do aplicativo.
+            </p>
+          ) : semReserva && pessoa.bloqueado ? (
+            <p className="mt-4 text-sm text-zinc-700">
+              Aluno bloqueado. A cantina não libera. Só o administrador desbloqueia.
+            </p>
+          ) : semReserva && liberacao ? (
+            <p className="mt-4 text-sm text-zinc-700">
+              Liberado hoje. A pessoa precisa abrir o aplicativo e concluir a reserva.
+            </p>
           ) : semReserva ? (
             <div className="mt-4 space-y-3">
-              <p className="text-sm text-zinc-700">Não reservou. Inclua agora e escolha o motivo.</p>
+              <p className="text-sm text-zinc-700">Não reservou.</p>
               {cardapio ? (
-                <FormInclusaoManual matriculaInicial={pessoa.matricula} />
+                <FormLiberar matricula={pessoa.matricula} />
               ) : (
                 <p className="text-sm text-zinc-500">Não há cardápio para hoje.</p>
               )}
             </div>
           ) : null}
-        </Card>
-      ) : null}
-
-      {!termo || pessoa ? (
-        <Card className="mx-auto mt-6 max-w-lg">
-          <h2 className="font-semibold">Pessoa que não está na lista</h2>
-          <p className="mt-1 mb-4 text-sm text-zinc-600">
-            Informe o nome, se é aluno ou servidor, e o motivo. A refeição fica confirmada na hora.
-          </p>
-          <FormPessoaNova />
         </Card>
       ) : null}
 

@@ -4,6 +4,7 @@ import { useActionState, useEffect, useState, type FormEvent } from "react";
 import {
   criarMatriculaAction,
   criarOperadorAction,
+  desbloquearAlunoAction,
   importarMatriculasAction,
   salvarCardapioAction,
   type EstadoAdmin,
@@ -197,6 +198,23 @@ export function FormOperador() {
       <Botao type="submit" disabled={pending}>
         {pending ? "Criando..." : "Criar usuário"}
       </Botao>
+    </form>
+  );
+}
+
+export function FormDesbloquear({ matricula }: { matricula: string }) {
+  const [estado, action, pending] = useActionState(
+    desbloquearAlunoAction,
+    null as EstadoAdmin,
+  );
+  return (
+    <form action={action} className="space-y-2">
+      <input type="hidden" name="matricula" value={matricula} />
+      <Botao type="submit" variant="secondary" disabled={pending}>
+        {pending ? "Desbloqueando..." : "Desbloquear"}
+      </Botao>
+      {estado?.erro ? <Aviso>{estado.erro}</Aviso> : null}
+      {estado?.ok ? <Aviso tipo="ok">{estado.mensagem}</Aviso> : null}
     </form>
   );
 }

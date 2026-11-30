@@ -4,7 +4,8 @@ import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { prisma } from "@/lib/prisma";
 import { exigirSessao } from "@/lib/auth";
-import { amanhaISO, novoQrToken, podeReservar } from "@/lib/regras";
+import { bloquearSeEstourou } from "@/lib/fora-horario";
+import { amanhaISO, hojeISO, novoQrToken, podeReservar } from "@/lib/regras";
 import { garantirMatriculaServidor } from "@/lib/servidor";
 
 export type EstadoReserva = { erro: string } | { ok: true } | null;
@@ -42,11 +43,38 @@ export async function reservarHojeAction(
     return { erro: "Sua conta não está na lista de matrículas ativas." };
   }
 
-  const data = amanhaISO();
-  if (dataRefeicao && dataRefeicao !== data) {
+  const amanha = amanhaISO();
+  const hoje = hojeISO();
+  const data = dataRefeicao === hoje ? hoje : amanha;
+  if (dataRefeicao && dataRefeicao !== amanha && dataRefeicao !== hoje) {
     return { erro: "Só é possível reservar o cardápio de amanhã." };
   }
-  if (!podeReservar(data)) {
+
+  const aluno = usuario.matricula.vinculo === "ALUNO";
+  if (aluno && usuario.matricula.bloqueado) {
+    return { erro: "Sua conta está bloqueada para reservas. Procure a administração." };
+  }
+
+  const foraDoHorario = data === hoje;
+  if (foraDoHorario) {
+    if (!aluno) {
+      return { erro: "Servidor reserva só até as 22h do dia anterior." };
+    }
+    const cardapioHoje = await prisma.cardapio.findUnique({ where: { data: hoje } });
+    const liberacao = cardapioHoje
+      ? await prisma.liberacao.findUnique({
+          where: {
+            matriculaId_cardapioId: {
+              matriculaId: usuario.matricula.id,
+              cardapioId: cardapioHoje.id,
+            },
+          },
+        })
+      : null;
+    if (!liberacao) {
+      return { erro: "A cantina ainda não liberou a reserva de hoje." };
+    }
+  } else if (!podeReservar(data)) {
     return { erro: "O prazo de reserva encerrou às 22h." };
   }
 
@@ -78,6 +106,7 @@ export async function reservarHojeAction(
       data: {
         status: "RESERVADA",
         origem: "APP",
+        foraDoHorario,
         carnes,
         qrToken: novoQrToken(),
         motivoManual: null,
@@ -94,8 +123,13 @@ export async function reservarHojeAction(
         status: "RESERVADA",
         carnes,
         origem: "APP",
+        foraDoHorario,
       },
     });
+  }
+
+  if (foraDoHorario) {
+    await bloquearSeEstourou(usuario.matricula.id, usuario.matricula.desbloqueadoEm);
   }
 
   revalidatePath("/aluno");
@@ -130,6 +164,9 @@ export async function cancelarReservaAction(data: string): Promise<EstadoReserva
 
   if (!reserva || reserva.status !== "RESERVADA") {
     return { erro: "Não há reserva ativa para cancelar." };
+  }
+  if (reserva.foraDoHorario) {
+    return { erro: "Reserva fora do horário não pode ser cancelada." };
   }
 
   await prisma.reserva.update({

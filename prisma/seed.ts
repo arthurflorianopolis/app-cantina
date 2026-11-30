@@ -27,6 +27,7 @@ async function main() {
   const senhaAdmin = await bcrypt.hash("admin123", 10);
   const senhaCantina = await bcrypt.hash(senhaCantinaPadrao, 10);
 
+  await prisma.liberacao.deleteMany();
   await prisma.reserva.deleteMany();
   await prisma.usuario.deleteMany();
   await prisma.cardapio.deleteMany();

@@ -47,6 +47,14 @@ export default async function ComprovantePage({
           vinculo={usuario.matricula.vinculo}
           carnes={reserva.carnes}
         />
+        {reserva.foraDoHorario ? (
+          <p className="text-center text-sm text-zinc-700">
+            Reserva feita fora do horário, com liberação da cantina.
+            {usuario.matricula.bloqueado
+              ? " A conta está bloqueada para novas reservas. Este QR continua válido."
+              : ""}
+          </p>
+        ) : null}
         {reserva.status === "CONSUMIDA" ? (
           <p className="text-center text-sm font-medium text-ifsc">
             Esta refeição já foi confirmada.

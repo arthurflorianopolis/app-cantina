@@ -90,6 +90,7 @@ export async function salvarCardapioAction(
     const existente = await prisma.cardapio.findUnique({ where: { data } });
     if (existente) {
       await prisma.$transaction([
+        prisma.liberacao.deleteMany({ where: { cardapioId: existente.id } }),
         prisma.reserva.deleteMany({ where: { cardapioId: existente.id } }),
         prisma.cardapio.delete({ where: { id: existente.id } }),
       ]);
@@ -152,4 +153,33 @@ export async function criarOperadorAction(
 
   revalidatePath("/admin/equipe");
   return { ok: true, mensagem: "Operador criado." };
+}
+
+export async function desbloquearAlunoAction(
+  _prev: EstadoAdmin,
+  formData: FormData,
+): Promise<EstadoAdmin> {
+  await exigirSessao("ADMIN");
+  const matricula = String(formData.get("matricula") ?? "").trim();
+  const registro = await prisma.matricula.findUnique({ where: { matricula } });
+  if (!registro || registro.vinculo !== "ALUNO") {
+    return { erro: "Aluno não encontrado." };
+  }
+  if (!registro.bloqueado) {
+    return { erro: "Este aluno não está bloqueado." };
+  }
+
+  await prisma.matricula.update({
+    where: { id: registro.id },
+    data: { bloqueado: false, desbloqueadoEm: new Date() },
+  });
+
+  revalidatePath("/admin");
+  revalidatePath("/admin/matriculas");
+  revalidatePath("/aluno");
+  revalidatePath("/cantina/buscar");
+  return {
+    ok: true,
+    mensagem: `${registro.nome} pode reservar de novo. O contador de reservas fora do horário recomeçou.`,
+  };
 }

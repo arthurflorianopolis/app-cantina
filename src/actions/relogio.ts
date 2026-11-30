@@ -27,6 +27,7 @@ export async function reiniciarTesteAction(formData: FormData) {
   await exigirSessao("CANTINA", "ADMIN");
   if (!modoTeste()) redirect(destino(formData));
   definirDataSimulada(null);
+  await prisma.liberacao.deleteMany();
   await prisma.reserva.deleteMany();
   await prisma.cardapio.deleteMany();
   redirect(destino(formData));

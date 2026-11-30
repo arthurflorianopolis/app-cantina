@@ -39,6 +39,7 @@ async function main() {
   );
   const ids = remover.map((item) => item.id);
 
+  const liberacoes = await prisma.liberacao.deleteMany();
   const reservas = await prisma.reserva.deleteMany();
   const cardapios = await prisma.cardapio.deleteMany();
   const usuarios = await prisma.usuario.deleteMany({
@@ -71,6 +72,7 @@ async function main() {
 
   console.log(
     JSON.stringify({
+      liberacoesApagadas: liberacoes.count,
       reservasApagadas: reservas.count,
       cardapiosApagados: cardapios.count,
       alunosDeTesteApagados: usuarios.count,
